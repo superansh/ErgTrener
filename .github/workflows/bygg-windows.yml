@@ -16,9 +16,9 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
 
@@ -34,6 +34,7 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item LES_MEG_WINDOWS.txt dist/ErgTrener/
+          Copy-Item BRUKERVEILEDNING.md dist/ErgTrener/
           $tag = if ("${{ github.event.release.tag_name }}") { "${{ github.event.release.tag_name }}" } else { "test" }
           Compress-Archive -Path dist/ErgTrener -DestinationPath "ErgTrener-$tag-windows.zip"
 

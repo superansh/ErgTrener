@@ -1,6 +1,11 @@
 # Enkel ERG-trener (Zwift/TrainerRoad-erstatning)
 
-**Versjon 2026.11.10** (vises i vindustittelen og i app.log)
+**Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
+
+### Nytt i 2026.11.28b
+
+* **Brukerveiledning:** [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) forklarer alle
+  menyer og knapper. Åpnes med knappen «Hjelp» i appen.
 
 ### Nytt i 2026.11.28
 
@@ -609,18 +614,8 @@ umiddelbart på nytt. Helningen kan endres med konstanten
 `FREE_MODE_GRADE_PERCENT` i `workout/engine.py`. +/- watt-knappene har ingen
 effekt i fri modus.
 
-## Kjente begrensninger / ting som gjenstår
+## Kjente begrensninger
 
-- **Ingen automatisk reconnect** hvis BLE-forbindelsen brytes midt i en økt eller løype
 - **Én trainer om gangen** - ingen støtte for flere samtidige trainer-tilkoblinger
-- **GPX-helningssimulering kun for Tacx FE-C-over-BLE** - FTMS-varianten (Set Indoor Bike Simulation Parameters) er ikke bygget, se GPX-seksjonen over
-- **GPX-økter lagres ikke som `.fit`** ennå - kun strukturerte `.zwo`-økter eksporteres og kan lastes opp til Garmin per nå
-- **Kartvisningen er offline/enkel** - ingen ekte kartfliser, gater eller stedsnavn, kun høydeprofil + traséform
-
-## Naturlige neste steg
-
-1. FTMS-variant av helningssimulering, for å støtte GPX-løyper på andre trainere enn Tacx
-2. Ta opp og eksportere GPX-økter til `.fit` på samme måte som strukturerte økter, inkl. Garmin-opplasting
-3. Automatisk reconnect ved brutt BLE-forbindelse
-4. Egen fartssensor/hastighetsberegning som fallback for trainere uten FE-C General FE Data
-5. Flere innebygde flerukersplaner (nå kun "8-ukers FTP-bygging")
+- **FTMS-trainere (Wahoo, Elite m.fl.)** er bygget etter standarden, men bare Tacx er testet mot ekte maskinvare
+- **Pacemål for løpeøkter til Garmin-klokka** er ikke verifisert mot ekte klokke ennå

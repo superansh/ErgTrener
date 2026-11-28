@@ -60,6 +60,8 @@ den gamle mappen før du starter.
 
 NYTT I DENNE VERSJONEN (siden 6. november)
 ------------------------------------------
+* NYTT: Brukerveiledning. Knappen «Hjelp» i appen åpner en veiledning som
+  forklarer alle menyer og knapper (ligger også som BRUKERVEILEDNING.md).
 * NYTT: Appen sier fra når det finnes en ny versjon. Trykk «Last ned», lukk
   ErgTrener og pakk ut zip-filen over den gamle mappen (svar ja til å
   erstatte filer). Øktene og innstillingene dine blir liggende.

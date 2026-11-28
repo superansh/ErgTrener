@@ -1,6 +1,7 @@
 """Dialog for å velge hvor bibliotek, planer, historikk og FTP lagres
 (f.eks. iCloud Drive for å dele mellom flere Mac-er)."""
 import os
+import sys
 
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QLabel, QPushButton, QFileDialog, QMessageBox,
@@ -45,7 +46,7 @@ class DataDirDialog(QDialog):
         local_btn.clicked.connect(lambda: self._apply(None))
         layout.addWidget(local_btn)
 
-        open_btn = QPushButton("Åpne datamappen i Finder")
+        open_btn = QPushButton("Åpne datamappen i Finder" if sys.platform == "darwin" else "Åpne datamappen")
         open_btn.clicked.connect(
             lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(app_paths.get_data_dir()))
         )

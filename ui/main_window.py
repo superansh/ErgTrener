@@ -174,6 +174,10 @@ class MainWindow(QWidget):
         library_row.addWidget(self.show_history_button)
         library_row.addWidget(self.show_health_button)
         library_row.addWidget(self.tools_button)
+        self.help_button = QPushButton("Hjelp")
+        self.help_button.setToolTip("Åpner brukerveiledningen")
+        self.help_button.clicked.connect(self._on_help_clicked)
+        library_row.addWidget(self.help_button)
         layout.addLayout(library_row)
 
         # --- Gjeldende valg (alltid synlig, oppdateres av begge lastestier) ---
@@ -506,6 +510,21 @@ class MainWindow(QWidget):
             return self._remote_notice[0]
         return ""
 
+    def _on_help_clicked(self):
+        """Åpner brukerveiledningen: lokal kopi hvis den følger med, ellers GitHub."""
+        import os
+        from PyQt6.QtCore import QUrl
+        from PyQt6.QtGui import QDesktopServices
+        try:
+            from version import GITHUB_REPO
+        except ImportError:
+            GITHUB_REPO = ""
+        if GITHUB_REPO:
+            QDesktopServices.openUrl(QUrl(f"https://github.com/{GITHUB_REPO}/blob/main/BRUKERVEILEDNING.md"))
+            return
+        base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.join(base, "BRUKERVEILEDNING.md")))
+
     def _on_tools_clicked(self):
         from ui.tools_dialog import ToolsDialog
         sections = [
@@ -527,6 +546,7 @@ class MainWindow(QWidget):
                 ("Mobilstyring…", self._on_remote_settings_clicked),
                 ("Datamappe og synkronisering…", self._on_datadir_clicked),
                 ("Se etter ny versjon", lambda: self.update_notifier.check_now()),
+                ("Brukerveiledning", self._on_help_clicked),
             ]),
         ]
         ToolsDialog(self, sections).exec()
