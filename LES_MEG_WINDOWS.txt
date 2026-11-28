@@ -1,0 +1,89 @@
+﻿ErgTrener for Windows  -  versjon 2026.11.10
+=============================================
+
+Dette er samme kode som Mac-versjonen 2026.11.10. Det som bare gjelder Mac
+(iCloud-deling, App Nap) slår seg av av seg selv på Windows.
+
+
+1. BYGG APPEN
+-------------
+1. Pakk ut zip-filen til en mappe, f.eks. C:\ErgTrener_kilde
+   (unngå OneDrive-mapper, de kan låse filer under bygging).
+2. Installer Python 3.13 fra https://www.python.org/downloads/ hvis den ikke
+   finnes fra før. Huk av for "Add python.exe to PATH".
+3. Dobbeltklikk bygg_windows.bat. Første gang tar det 5-10 minutter.
+4. Når den er ferdig, åpnes mappen dist\ErgTrener. Der ligger ErgTrener.exe.
+
+Hele mappen dist\ErgTrener hører sammen. Kopier hele mappen dit appen skal
+ligge (f.eks. C:\ErgTrener), ikke bare exe-filen.
+
+
+2. TA MED DATA FRA DEN GAMLE VERSJONEN
+--------------------------------------
+Den gamle appen lagrer alt i samme mappe som den gamle ErgTrener.exe.
+Lukk den gamle appen, og kopier disse filene derfra til mappen der den NYE
+ErgTrener.exe ligger:
+
+  library.db               bibliotek, treningsplaner og historikk
+  app_settings.json        FTP og vekt
+  device_profile.json      lagret rulle og pulsbelte
+  garmin_credentials.json  Garmin-pålogging
+  garmin_personal_*.json   Restitusjon (Garmin Personal API), hvis brukt
+  fit_filer\               tidligere lagrede økter, hvis mappen finnes
+
+Den nye versjonen legger selv til nye kolonner i library.db første gang den
+starter, og tar en sikkerhetskopi i backup\ først. Ta gjerne en egen kopi av
+den gamle mappen før du starter.
+
+
+3. FØRSTE OPPSTART
+------------------
+* Windows SmartScreen kan si "Windows beskyttet PCen din" fordi appen ikke
+  er signert: trykk "Mer informasjon" -> "Kjør likevel".
+* Windows-brannmuren spør om tilgang for mobilstyringen. Tillat på
+  "Private nettverk" hvis du vil styre fra mobilen, ellers kan du avslå.
+* Rulla og pulsbeltet skal IKKE være paret i Windows' egne
+  Bluetooth-innstillinger. Er de det: Innstillinger -> Bluetooth og enheter
+  -> fjern enheten, og koble til fra ErgTrener i stedet.
+
+
+4. HVIS NOE IKKE VIRKER
+-----------------------
+* Loggen ligger i app.log (og app.previous.log fra forrige gang) i samme
+  mappe som ErgTrener.exe.
+* Starter ikke appen i det hele tatt: åpne trainer_app_windows.spec, endre
+  console=False til console=True, kjør bygg_windows.bat på nytt og start
+  exe-filen. Da vises feilmeldingen i et svart vindu.
+* Finner ikke rulla ved søk, men gjorde det før: se etter
+  ModuleNotFoundError med "winrt" i konsollvinduet (se punktet over).
+
+
+NYTT I DENNE VERSJONEN (siden 6. november)
+------------------------------------------
+* NYTT: Appen sier fra når det finnes en ny versjon. Trykk «Last ned», lukk
+  ErgTrener og pakk ut zip-filen over den gamle mappen (svar ja til å
+  erstatte filer). Øktene og innstillingene dine blir liggende.
+* NYTT: Broer og tunneler får riktig høyde i løypene, så det ikke lenger
+  føles som utforbakke over en bro.
+* NYTT: Snu i løypa. Knappen «↩ Snu» snur deg, så bakken opp blir en
+  utforkjøring. Fint til bakkeintervaller. I 3D-visningen gir «Nær» et lavt
+  kamera tett bak sykkelen, mellom husene.
+* NYTT: 3D-visning. Knappen «3D-visning» i løypemodus åpner turen i 3D i
+  nettleseren, med terreng og bygninger. Kameraet følger deg mens du sykler.
+* NYTT: Virtuell sykling på kart. Under Verktøy finner du «Lag løype på kart».
+  Velg en ferdig tur i Trondheim eller klikk inn din egen. Under økta følger
+  kartet deg, og .fit-filen får GPS-spor, så Strava og Garmin viser turen på kart.
+  Kartet og ruteberegningen trenger internett.
+* Økta lagres alltid automatisk som .fit i fit_filer\, uten lagre-dialog.
+* Krasjsikkert opptak: krasjer appen eller PC-en midt i en økt, tilbys økta
+  gjenopprettet neste gang appen starter.
+* Brudd på Bluetooth stopper ikke lenger økta, og motstanden kommer tilbake
+  når rulla er tilkoblet igjen.
+* .fit har én runde per steg, pluss NP, IF og TSS. "Fremgang" viser
+  belastning per uke.
+* Under økta: 3 s snittwatt, neste steg, kadensmål, meldinger fra økta,
+  lydsignal før stegbytte, -5 % / +5 % intensitet, myk oppstart etter pause og
+  pulsstyrt modus.
+* Innstillinger: lydsignal av/på og automatisk opplasting til Garmin.
+* PC-en holdes våken under økta, og databasen sikkerhetskopieres daglig.
+* Rettet: "Importer fra Garmin" gjorde ingenting.

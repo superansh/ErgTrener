@@ -1,0 +1,26 @@
+# Python / bygg
+__pycache__/
+*.pyc
+venv/
+.venv/
+build/
+dist/
+dist_gammel/
+*.zip
+
+# Personlige data og innstillinger (lagres ved siden av main.py når
+# appen kjøres fra kildekoden) - skal ALDRI på GitHub
+*.json
+*.db
+*.db-*
+*.log
+*.fit
+*.gpx
+fit_filer/
+loyper/
+opptak/
+backup/
+kartfliser/
+broer/
+
+.DS_Store
