@@ -23,6 +23,10 @@ class AppSettings:
     map_source: str = "topo"            # kartbakgrunn i løypemodus (ui/tile_map.py)
     check_updates: bool = True          # se etter ny versjon på GitHub ved oppstart
     skipped_version: str = ""           # "Hopp over denne versjonen"
+    workout_view: str = "vanlig"        # visning under strukturert økt: vanlig | kart | 3d
+    workout_map_route: str = ""         # løype (.gpx) for kartvisning; filnavn i loyper/ eller full sti
+    group_name: str = ""                # visningsnavn i «Sykle sammen» (det eneste som deles)
+    group_hold: bool = True             # «Hold følge» med lederen i gruppa
 
 
 _cache: AppSettings | None = None

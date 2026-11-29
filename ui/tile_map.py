@@ -136,6 +136,8 @@ class TileMapWidget(QWidget):
         self._position: tuple[float, float] | None = None
         self._heading = 0.0
         self._follow = True
+        # Andre ryttere (Sykle sammen): (verdenskoordinat, navn, farge)
+        self._others: list[tuple[tuple[float, float], str, str]] = []
 
         self._drag_start = None
         self._drag_center = None
@@ -185,6 +187,11 @@ class TileMapWidget(QWidget):
             self._center = self._position
         else:
             self._btn_follow.setVisible(True)
+        self.update()
+
+    def set_others(self, others: list[tuple[float, float, str, str]]):
+        """Andre ryttere som fargede prikker med navn: [(lat, lon, navn, farge)]."""
+        self._others = [(lonlat_to_world(lat, lon), name, color) for lat, lon, name, color in others]
         self.update()
 
     def clear_position(self):
@@ -368,6 +375,7 @@ class TileMapWidget(QWidget):
         self._draw_tiles(painter)
         self._draw_route(painter)
         self._draw_waypoints(painter)
+        self._draw_others(painter)
         self._draw_position(painter)
         self._draw_attribution(painter)
         painter.end()
@@ -466,6 +474,31 @@ class TileMapWidget(QWidget):
             painter.drawText(QRectF(p.x() - 10, p.y() - 10, 20, 20),
                              Qt.AlignmentFlag.AlignCenter, str(i + 1))
 
+    def _draw_others(self, painter: QPainter):
+        if not self._others:
+            return
+        font = QFont(self.font())
+        font.setPointSize(9)
+        font.setBold(True)
+        painter.setFont(font)
+        fm = painter.fontMetrics()
+        for (wx, wy), name, color in self._others:
+            p = self._world_to_screen(wx, wy)
+            if not (-40 <= p.x() <= self.width() + 40 and -40 <= p.y() <= self.height() + 40):
+                continue
+            painter.setPen(QPen(QColor("white"), 2.5))
+            painter.setBrush(QBrush(QColor(color)))
+            painter.drawEllipse(p, 7, 7)
+            # Navnelapp til høyre for prikken
+            w = fm.horizontalAdvance(name) + 10
+            h = fm.height() + 2
+            rect = QRectF(p.x() + 10, p.y() - h / 2, w, h)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QBrush(QColor(255, 255, 255, 215)))
+            painter.drawRoundedRect(rect, 4, 4)
+            painter.setPen(QColor(color).darker(140))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, name)
+
     def _draw_position(self, painter: QPainter):
         if self._position is None:
             return
@@ -507,7 +540,7 @@ class TileMapWidget(QWidget):
         b.setCursor(Qt.CursorShape.PointingHandCursor)
         b.setStyleSheet(
             "QToolButton { background: rgba(255,255,255,220); color: #222; border: 1px solid #999;"
-            " border-radius: 4px; font-size: 16px; font-weight: bold; }"
+            " border-radius: 4px; font-size: 16px; font-weight: bold; padding: 0; }"
             "QToolButton:hover { background: white; }"
         )
         b.clicked.connect(slot)

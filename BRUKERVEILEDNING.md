@@ -12,13 +12,14 @@ sykle virtuelle løyper på kart og i 3D der rulla kjennes tyngre i motbakkene.
 4. [Løyper på kart](#4-løyper-på-kart)
 5. [3D-visning](#5-3d-visning)
 6. [Mobilen som fjernkontroll](#6-mobilen-som-fjernkontroll)
-7. [Treningsplan](#7-treningsplan)
-8. [Fremgang og restitusjon](#8-fremgang-og-restitusjon)
-9. [Garmin Connect](#9-garmin-connect)
-10. [Verktøy-menyen](#10-verktøy-menyen)
-11. [Lagring, sikkerhetskopi og deling](#11-lagring-sikkerhetskopi-og-deling)
-12. [Nye versjoner](#12-nye-versjoner)
-13. [Problemer og løsninger](#13-problemer-og-løsninger)
+7. [Sykle sammen](#7-sykle-sammen)
+8. [Treningsplan](#8-treningsplan)
+9. [Fremgang og restitusjon](#9-fremgang-og-restitusjon)
+10. [Garmin Connect](#10-garmin-connect)
+11. [Verktøy-menyen](#11-verktøy-menyen)
+12. [Lagring, sikkerhetskopi og deling](#12-lagring-sikkerhetskopi-og-deling)
+13. [Nye versjoner](#13-nye-versjoner)
+14. [Problemer og løsninger](#14-problemer-og-løsninger)
 
 ---
 
@@ -35,7 +36,7 @@ sykle virtuelle løyper på kart og i 3D der rulla kjennes tyngre i motbakkene.
 
 **Koble til rulla og pulsbeltet** (gjøres én gang)
 
-1. Trykk **⚙ Innstillinger** øverst til venstre.
+1. Trykk **Innstillinger** i sidemenyen til venstre.
 2. Trå litt på sykkelen så rulla våkner, og trykk **Søk etter trainer**.
 3. Velg rulla i lista og trykk **Koble til**. La «Husk denne traineren» stå på, så
    kobler appen til automatisk neste gang.
@@ -44,32 +45,72 @@ sykle virtuelle løyper på kart og i 3D der rulla kjennes tyngre i motbakkene.
 5. Fyll inn **FTP (watt)** og **Totalvekt rytter+sykkel (kg)**. FTP brukes til å
    regne ut watt i øktene, vekten til hvor tunge bakkene blir og til farten.
 
-Øverst i vinduet ser du hele tiden hva som er tilkoblet, for eksempel
+Nederst i sidemenyen ser du hele tiden hva som er tilkoblet, for eksempel
 «Trainer: Tacx Neo | Pulsbelte: HRM-Pro | FTP: 250 W».
 
-**Første økt på 1 minutt:** velg en økt i bibliotek-lista (f.eks. «Sweet Spot 2x20»),
-trykk **Last valgt økt** og så **Start økt**.
+**Første økt på 1 minutt:** trykk **Økter** i sidemenyen, velg en økt i lista
+(f.eks. «Sweet Spot 2x20»), trykk **Last valgt økt** og så **Start økt**.
 
 ---
 
 ## 2. Hovedvinduet
 
+Hovedvinduet har en **sidemeny** til venstre og innholdet til høyre.
+
+### Sidemenyen
+
 Fra toppen og ned:
 
 | Del | Hva den gjør |
 |---|---|
-| **⚙ Innstillinger** | Rulle, pulsbelte, FTP, vekt, lyd og Garmin-innlogging. |
-| **Bibliotek** | Velg kategori og økt, og trykk **Last valgt økt**. |
-| **Treningsplan** | Ukekalender med planlagte økter ([kap. 7](#7-treningsplan)). |
-| **Fremgang** | FTP over tid, belastning per uke og alle fullførte økter. |
-| **Restitusjon** | HRV, søvn og hvilepuls fra Garmin. |
-| **Verktøy** | Alt annet: lage økter, import/eksport, løyper, mobil, data ([kap. 10](#10-verktøy-menyen)). |
+| **I dag** | Dagens økt fra treningsplanen og resten av uka (se under). |
+| **Økter** | Økt-biblioteket og selve øktvisningen ([kap. 3](#3-strukturerte-økter)). |
+| **Løyper** | Virtuelle turer på kart og i 3D ([kap. 4](#4-løyper-på-kart)). |
+| **Sykle sammen** | Sykle samme løype som andre over internett ([kap. 7](#7-sykle-sammen)). |
+| **Fremgang** | Åpner en dialog med FTP over tid, belastning per uke og alle fullførte økter ([kap. 9](#9-fremgang-og-restitusjon)). |
+| **Restitusjon** | Åpner en dialog med HRV, søvn og hvilepuls fra Garmin ([kap. 9](#9-fremgang-og-restitusjon)). |
+| **Treningsplan** | Åpner ukekalenderen med planlagte økter ([kap. 8](#8-treningsplan)). |
+| Tilkoblingsstatus | Viser rulle, pulsbelte og FTP. |
+| **Innstillinger** | Rulle, pulsbelte, FTP, vekt, lyd og Garmin-innlogging. |
+| **Verktøy** | Lage økter, import/eksport, løyper, mobil, data ([kap. 11](#11-verktøy-menyen)). |
 | **Hjelp** | Åpner denne veiledningen. |
-| Effekt / Kadens / Puls | Live-tall. «(3 s: 212)» er snittet de siste 3 sekundene. «---» betyr ingen data. |
-| **Last opp siste økt til Garmin** | Sender sist lagrede økt til Garmin Connect. |
 
-Under dette vises enten **📋 Strukturert økt** eller **🗺 GPX-løype**, avhengig av hva
-du har lastet sist.
+**I dag**, **Økter**, **Løyper** og **Sykle sammen** er sider du bytter mellom. **Fremgang**,
+**Restitusjon** og **Treningsplan** åpner egne dialoger oppå vinduet.
+
+### Startsiden
+
+Er en treningsplan aktiv, det vil si at dagens dato ligger innenfor planperioden,
+starter appen på **I dag**. Ellers starter den på **Økter**.
+
+### «I dag»
+
+- Øverst står dato, planens navn og hvilken uke du er i («uke 3 av 8»).
+- **Dagens økt** vises som et kort med beskrivelse. Trykk **▶  Last dagens økt** for å
+  laste den på rulla, og kryss av **Fullført** når den er gjort. Har økta ingen
+  .zwo-fil knyttet til seg, står det «Ingen .zwo-økt knyttet til denne».
+- **Denne uka** viser resten av ukas økter, med samme **Fullført**-avkrysning og
+  last-knapp.
+- På en **hviledag** står det at det ikke er planlagt noe, og du ser hvilken økt som
+  kommer neste gang.
+- Er ingen plan aktiv, står det «Ingen aktiv treningsplan». Trykk **Åpne treningsplanen**
+  for å velge eller starte en plan.
+
+### Live-tall
+
+Mens du sykler vises live-tall som fliser: **Effekt**, **Mål**, **Puls**, **Kadens**
+og **Fart**. På Effekt-flisen vises i tillegg snittet de siste 3 sekundene, for
+eksempel «(3 s: 212)». «---» betyr ingen data.
+
+### Lagret-banner
+
+Når en økt er lagret, kommer et banner øverst: «✓ Økta er lagret: …» med knappen
+**Last opp til Garmin**. Trykk **✕** for å skjule banneret.
+
+### Låste knapper
+
+Mens en økt eller løype pågår, er knappene som laster en ny økt eller løype låst,
+slik at du ikke bytter underveis. De åpnes igjen når økta er avsluttet.
 
 ---
 
@@ -91,18 +132,37 @@ nedtrapping). Øktene er i .zwo-format, samme som Zwift og TrainerRoad bruker.
 | **Pulsstyrt** | Kryss av og velg målpuls. Appen justerer watten sakte (hvert 15. sekund) for å holde pulsen. Krever pulsdata. |
 | **Hopp over steg ⏭** | Går rett til neste steg. |
 
+### Vis økta som Vanlig, Kart eller 3D
+
+På **Økter**-siden kan en strukturert økt vises på tre måter:
+
+| Visning | Hva du ser |
+|---|---|
+| **Vanlig** | Profil av økta og graf over watt i sanntid. |
+| **Kart** | ERG styrer som vanlig, men du «sykler» langs en løype på kartet. |
+| **3D** | Som Kart, og åpner 3D-visningen i nettleseren. |
+
+I **Kart** og **3D** velger du løype i nedtrekkslista **Løype:**, som viser GPX-filene
+i løypemappa. Du kan også trykke **Last inn GPX …** for å hente en annen fil. I **3D**
+åpner du visningen med **🏔 Åpne 3D**. Valget av visning huskes til neste gang.
+
+- Wattmålet styres fortsatt av økta, og helningen påvirker **ikke** motstanden.
+- Farten på kartet regnes ut fra watt, vekt og bakken.
+- Når du kommer til enden av løypa, begynner en ny runde.
+
 Under knappene ser du steg, tid i steget, tid igjen, distanse og fart, hva som kommer
 **Neste**, en profil av hele økta med markør, og en graf over faktisk watt (gul)
 mot mål (cyan). Det piper 3 sekunder før hvert stegbytte (kan slås av i
 Innstillinger).
 
-**FTP-test:** kjør «FTP-test 20 min» fra biblioteket. Testdelen kjøres uten ERG, så
+**FTP-test:** kjør «FTP-test 20 min» fra **Økter**. Testdelen kjøres uten ERG, så
 du styrer selv. Etterpå regner appen ut ny FTP (95 % av snittet) og **spør** om den
 skal brukes. FTP endres aldri uten at du sier ja.
 
 **Når økta er ferdig** lagres den automatisk som .fit-fil (se
-[kap. 11](#11-lagring-sikkerhetskopi-og-deling)). Du får valget **Last opp til
-Garmin**, **Lagre kopi …** eller **Lukk**.
+[kap. 12](#12-lagring-sikkerhetskopi-og-deling)). Du får valget **Last opp til
+Garmin**, **Lagre kopi …** eller **Lukk**. Etterpå ligger banneret med **Last opp til
+Garmin** igjen øverst i vinduet.
 
 ---
 
@@ -113,7 +173,7 @@ kart følger deg.
 
 ### Lage en løype
 
-**Verktøy → Lag løype på kart (f.eks. Trondheim)**
+Trykk **🗺  Lag løype på kart** øverst på **Løyper**-siden (også under **Verktøy → Lag løype på kart (f.eks. Trondheim)**).
 
 - **Ferdige turer:** velg for eksempel «Torvet – Skistua» i lista.
 - **Egen tur:** klikk på kartet for å sette punkter. Ruta følger veiene automatisk
@@ -129,7 +189,7 @@ bro. Planleggeren trenger internett.
 
 ### Bruke en GPX-fil
 
-**Verktøy → Last inn GPX-løype** åpner en .gpx-fil, for eksempel en løype fra Strava,
+**📂  Last inn GPX** øverst på **Løyper**-siden (eller **Verktøy → Last inn GPX-løype**) åpner en .gpx-fil, for eksempel en løype fra Strava,
 Komoot eller et løp (Efjord-løypene ligger klare i mappa `loyper`).
 
 ### Sykle løypa
@@ -156,7 +216,7 @@ Turen lagres med kartspor, så den vises på kart i Garmin Connect og Strava (so
 
 ## 5. 3D-visning
 
-Trykk **🏔 3D-visning** i løypemodus. Løypa åpnes i nettleseren med terreng,
+Trykk **🏔 3D-visning** i løypemodus (eller **🏔 Åpne 3D** på **Økter** i 3D-visning). Løypa åpnes i nettleseren med terreng,
 Kartverkets kart og bygninger i 3D, og kameraet følger deg mens du sykler.
 
 | Knapp | Visning |
@@ -204,9 +264,58 @@ stedet for som vinduer på datamaskinen.
 
 ---
 
-## 7. Treningsplan
+## 7. Sykle sammen
 
-Trykk **Treningsplan** for en ukekalender.
+Sykle samme løype over internett sammen med andre. Alle må ha ErgTrener 2026.11.29b
+eller nyere. Du trenger ingen konto.
+
+**Lag eller bli med i en gruppe**
+
+1. Trykk **Sykle sammen** i sidemenyen og skriv navnet ditt under **Ditt navn**.
+2. Enten trykk **Lag gruppe**. Da får du en kode på 6 tegn som du sender til de
+   andre (**Kopier** legger den på utklippstavla). Eller skriv inn koden du har fått
+   og trykk **Bli med**.
+3. Det er plass til 12 i gruppa. **Forlat gruppe** tar deg ut igjen.
+
+**Leder og løype**
+
+Den som lager gruppa er **leder** og velger løypa. Løypa sendes automatisk til de
+andre. Mens du er med i en gruppe som deltaker, kan du ikke laste din egen løype.
+Forsvinner lederen i mer enn 20 sekunder, blir den som har vært lengst i gruppa ny
+leder.
+
+**Start sammen**
+
+Når lederen trykker **Start løype**, får alle som har **Hold følge** på (og rulla
+tilkoblet) en nedtelling på 5 sekunder og starter automatisk.
+
+**Hold følge**
+
+- **På:** du holder lederens posisjon uansett hvor mange watt du trår. Motstanden
+  følger bakken der du er.
+- **Av:** du kjører i eget tempo, for eksempel et terskeldrag. Du ser fortsatt de
+  andre som fargede prikker med navn på kartet, i høydeprofilen og i 3D.
+- **På igjen:** du trekkes jevnt inn til lederen i løpet av ca. 20 sekunder. Er du
+  mer enn 2 km unna, hopper du rett dit.
+- Når lederen snur, snur de som holder følge. **↩ Snu** er av mens du følger.
+- Hold følge kan også slås av og på fra mobilen ([kap. 6](#6-mobilen-som-fjernkontroll)).
+
+**Deltakerlista** viser watt, avstand foran eller bak deg og om de andre holder følge
+(«holder følge» eller «eget tempo»). Et kompakt gruppepanel med **Åpne**-knapp og
+Hold følge vises også ved siden av kartet på **Løyper**-siden.
+
+**Personvern:** bare visningsnavnet ditt og posisjon i løypa, watt, puls og kadens
+sendes, via et relé på Cloudflare. Ingenting lagres etter at gruppa er tom.
+
+**Eksempel:** dere sykler sammen opp mot Skistua med Hold følge på. Når du vil kjøre
+et terskeldrag, slår du Hold følge av og tråkker i eget tempo mens du ser de andre
+på kartet. Så slår du det på igjen og triller ned sammen med dem.
+
+---
+
+## 8. Treningsplan
+
+Trykk **Treningsplan** i sidemenyen for en ukekalender. Dagens økt og resten av uka ser du også på **I dag**.
 
 - Velg **Plan** øverst. Tre planer følger med: 8-ukers FTP-bygging, 8-ukers
   Utholdenhet/Grunntrening og 4-ukers Vedlikeholdsplan.
@@ -229,15 +338,15 @@ blir liggende i biblioteket.
 
 ---
 
-## 8. Fremgang og restitusjon
+## 9. Fremgang og restitusjon
 
-**Fremgang** viser:
+**Fremgang** (i sidemenyen) åpner en dialog som viser:
 
 - FTP over tid (røde punkter er FTP-tester).
 - Belastning per uke (TSS og timer) de siste 6 ukene.
 - Alle fullførte økter med snitt- og maks-watt, NP, IF, TSS og puls.
 
-**Restitusjon** henter HRV, søvn, hvilepuls, Body Battery og stress fra Garmin:
+**Restitusjon** (i sidemenyen) åpner en dialog som henter HRV, søvn, hvilepuls, Body Battery og stress fra Garmin:
 
 1. Hent en **Personal API Key** i Garmin Connect (Innstillinger → Personal API Key).
 2. Lim den inn og trykk **Lagre nøkkel** (og eventuelt **Test nøkkel**).
@@ -250,14 +359,13 @@ medisinske råd.
 
 ---
 
-## 9. Garmin Connect
+## 10. Garmin Connect
 
-- Legg inn e-post og passord under **⚙ Innstillinger → Garmin Connect**, trykk
+- Legg inn e-post og passord under **Innstillinger → Garmin Connect**, trykk
   **Lagre pålogging** og **Test pålogging**.
 - Kryss av **Last opp til Garmin Connect automatisk når økta er lagret** for å slippe
   å trykke selv.
-- Ellers: **Last opp siste økt til Garmin** i hovedvinduet, eller **Last opp til
-  Garmin** når økta er lagret.
+- Ellers: trykk **Last opp til Garmin** i banneret som vises når økta er lagret.
 - **Verktøy → Importer fra Garmin** henter økter du har laget i Garmin Connect inn i
   biblioteket.
 
@@ -266,21 +374,21 @@ uoffisielt bibliotek, så den kan slutte å virke hvis Garmin endrer noe.
 
 ---
 
-## 10. Verktøy-menyen
+## 11. Verktøy-menyen
 
 **Økter**
 
 - **Design egen økt:** bygg en økt av segmenter (jevn effekt, oppvarming,
   nedtrapping, intervaller) i % av FTP. Se profilen mens du bygger, og **Lagre i
   biblioteket**.
-- **Importer fra Garmin:** se [kap. 9](#9-garmin-connect).
+- **Importer fra Garmin:** se [kap. 10](#10-garmin-connect).
 
 **Import og eksport**
 
 - **Importer mappe med .zwo-filer:** legger alle .zwo-filene i en mappe inn i
   biblioteket (f.eks. økter eksportert fra TrainingPeaks eller Zwift).
 - **Last inn enkelt .zwo-fil:** kjør én fil uten å legge den i biblioteket.
-- **Eksporter valgt økt:** lagre økta som er valgt i biblioteket som .zwo.
+- **Eksporter valgt økt:** lagre økta som er valgt på **Økter** som .zwo.
 
 **Løype**
 
@@ -290,13 +398,13 @@ uoffisielt bibliotek, så den kan slutte å virke hvis Garmin endrer noe.
 **Mac / Mobil og data**
 
 - **Mobilstyring…:** se [kap. 6](#6-mobilen-som-fjernkontroll).
-- **Datamappe og synkronisering…:** se [kap. 11](#11-lagring-sikkerhetskopi-og-deling).
-- **Se etter ny versjon:** se [kap. 12](#12-nye-versjoner).
+- **Datamappe og synkronisering…:** se [kap. 12](#12-lagring-sikkerhetskopi-og-deling).
+- **Se etter ny versjon:** se [kap. 13](#13-nye-versjoner).
 - **Brukerveiledning:** åpner denne siden.
 
 ---
 
-## 11. Lagring, sikkerhetskopi og deling
+## 12. Lagring, sikkerhetskopi og deling
 
 **Hver økt lagres automatisk** som .fit-fil i mappa `fit_filer`, med navn som
 `2026-11-28_1730_Sweet Spot 2x20.fit`. Fila har én runde per steg og kan lastes
@@ -322,7 +430,7 @@ gjelder etter omstart.
 
 ---
 
-## 12. Nye versjoner
+## 13. Nye versjoner
 
 Når appen starter, ser den etter en ny versjon på GitHub. Finnes det en, får du en
 melding med hva som er nytt og knappene **Last ned**, **Senere** og **Hopp over
@@ -337,7 +445,7 @@ ligger på <https://github.com/superansh/ErgTrener/releases>.
 
 ---
 
-## 13. Problemer og løsninger
+## 14. Problemer og løsninger
 
 | Problem | Løsning |
 |---|---|
@@ -346,6 +454,7 @@ ligger på <https://github.com/superansh/ErgTrener/releases>.
 | Tallene viser «---» | Ingen data de siste sekundene – sjekk at du tråkker og at enheten er tilkoblet. |
 | Kartet eller 3D er tomt | Krever internett. Kartbiter du har sett før, vises også uten nett. |
 | «3D-visning er ikke tilgjengelig» | Sjekk Verktøy → Mobilstyring. |
+| Får ikke koblet til gruppa | Sjekk at du har internett, at koden er riktig skrevet og at alle har nyeste versjon av ErgTrener. |
 | Mobilen får ikke kontakt | Samme wifi? Riktig adresse og PIN? Tillat nettverkstilgang/brannmur. |
 | Garmin-opplasting feiler | Trykk **Test pålogging** i Innstillinger. Fila ligger uansett i `fit_filer`. |
 | Noe annet rart | Se `app.log` i datamappa, og send den gjerne med når du spør om hjelp. |

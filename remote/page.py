@@ -100,6 +100,13 @@ select,input[type=password],input[type=tel]{width:100%;background:#10151a;border
       <div class="row"><span class="sub">Høyde</span><span id="elev">–</span></div>
     </div>
 
+    <div class="card hide" id="groupCard">
+      <div class="sw">
+        <span><b>Hold følge</b><br><span class="sub" id="groupSub">Sykle sammen</span></span>
+        <label><input type="checkbox" id="follow" style="width:22px;height:22px"></label>
+      </div>
+    </div>
+
     <div class="card" id="controls">
       <div class="grid2" style="margin-bottom:10px">
         <button class="primary" id="btnStart">Start</button>
@@ -238,6 +245,14 @@ function render(s){
   document.querySelectorAll("#adjust button").forEach(b => b.disabled = !isW);
   $("erg").disabled = !isW;
   show("pickCard", !running);
+  const g = s.group || {active:false};
+  show("groupCard", !!g.active);
+  if (g.active){
+    $("follow").checked = !!g.hold;
+    $("follow").disabled = !!g.leader;
+    $("groupSub").textContent = `Gruppe ${g.code} · ${g.members} med` + (g.leader ? " · du er leder" : "") +
+      (g.connected ? "" : " · kobler til …");
+  }
   $("notice").textContent = s.notice || "";
 }
 
@@ -257,6 +272,7 @@ $("btnSkip").onclick = () => cmd(st && st.mode==="route" ? "turn" : "skip");
 $("btnStop").onclick = () => { if (confirm("Stoppe og lagre økten?")) cmd("stop"); };
 $("btnLoad").onclick = () => { const v=$("wsel").value; if (v) cmd("load",{workout_id:Number(v)}); };
 $("erg").onchange = e => cmd("erg",{enabled:e.target.checked});
+$("follow").onchange = e => cmd("follow",{enabled:e.target.checked});
 document.querySelectorAll("#adjust button").forEach(b => b.onclick = () => cmd("adjust",{delta:Number(b.dataset.d)}));
 
 $("loginBtn").onclick = async () => {

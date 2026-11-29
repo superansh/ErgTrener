@@ -40,6 +40,10 @@ class RouteMapWidget(QWidget):
             size=12, brush=pg.mkBrush("#FF5252"), pen=pg.mkPen("w", width=1)
         )
         self.elevation_plot.addItem(self.elevation_marker)
+        # Andre ryttere i gruppa (Sykle sammen): fargede prikker med navn
+        self.others_marker = pg.ScatterPlotItem(size=10, pen=pg.mkPen("w", width=1))
+        self.elevation_plot.addItem(self.others_marker)
+        self._others_labels: list[pg.TextItem] = []
         layout.addWidget(self.elevation_plot, stretch=2)
 
         # --- Kart ---
@@ -98,6 +102,37 @@ class RouteMapWidget(QWidget):
         self.tile_map.set_zoom(FOLLOW_ZOOM)
         self._prefetch()
         self.update_position(0.0)
+
+    def set_others(self, others: list[dict]):
+        """Andre ryttere: [{name, color, distance_m}] (anslått posisjon)."""
+        route = self._route
+        if route is None or not others:
+            self.others_marker.setData([], [])
+            for item in self._others_labels:
+                item.setVisible(False)
+            self.tile_map.set_others([])
+            return
+        xs, ys, brushes, on_map = [], [], [], []
+        for o in others:
+            d = o["distance_m"]
+            xs.append(d / 1000)
+            ys.append(route.elevation_at_distance(d))
+            brushes.append(pg.mkBrush(o["color"]))
+            lat, lon = route.position_at_distance(d)
+            on_map.append((lat, lon, o["name"], o["color"]))
+        self.others_marker.setData(xs, ys, brush=brushes)
+        while len(self._others_labels) < len(others):
+            item = pg.TextItem(anchor=(0.5, 1.4))
+            self.elevation_plot.addItem(item)
+            self._others_labels.append(item)
+        for i, item in enumerate(self._others_labels):
+            if i < len(others):
+                item.setText(others[i]["name"], color=others[i]["color"])
+                item.setPos(xs[i], ys[i])
+                item.setVisible(True)
+            else:
+                item.setVisible(False)
+        self.tile_map.set_others(on_map)
 
     def refresh_elevation(self):
         """Tegner høydeprofilen på nytt etter at høydene er endret

@@ -60,6 +60,11 @@ den gamle mappen før du starter.
 
 NYTT I DENNE VERSJONEN (siden 6. november)
 ------------------------------------------
+* NYTT: Sykle sammen over internett. Lag en gruppe og del koden, eller bli med
+  med en kode. Med «Hold følge» holder dere følge uansett watt; slå det av for
+  å kjøre i eget tempo og se de andre som prikker på kartet.
+* NYTT: Nytt hovedvindu med sidemeny. «I dag» viser dagens økt fra
+  treningsplanen, og en økt kan vises som Vanlig, Kart eller 3D.
 * NYTT: Brukerveiledning. Knappen «Hjelp» i appen åpner en veiledning som
   forklarer alle menyer og knapper (ligger også som BRUKERVEILEDNING.md).
 * NYTT: Appen sier fra når det finnes en ny versjon. Trykk «Last ned», lukk

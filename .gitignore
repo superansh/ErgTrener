@@ -24,3 +24,11 @@ kartfliser/
 broer/
 
 .DS_Store
+
+# Relé (Cloudflare Worker)
+relay/node_modules/
+relay/.wrangler/
+!relay/package.json
+!relay/package-lock.json
+dist_ny/
+build_ny/

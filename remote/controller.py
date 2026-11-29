@@ -60,6 +60,7 @@ class RemoteController:
             "route_loaded": w.route.name if w.route else None,
             "ftp": w.ftp_input.value(),
             "notice": w.remote_notice(),
+            "group": self._group_state(),
         }
 
         tick = w._last_engine_tick
@@ -98,11 +99,34 @@ class RemoteController:
             })
         return data
 
+    # ---------- Sykle sammen ----------
+
+    def _group(self):
+        return getattr(self.w, "group", None)
+
+    def _group_state(self) -> dict:
+        g = self._group()
+        return g.remote_state() if g is not None else {"active": False}
+
+    def _others_3d(self, route) -> list[dict]:
+        """De andre i gruppa på samme løype (bare i løypemodus)."""
+        g = self._group()
+        if g is None or route is None or route is not self.w.route:
+            return []
+        return [{k: o[k] for k in ("id", "name", "color", "distance_m", "reversed", "leader", "speed_kmh")}
+                for o in g.others()]
+
     # ---------- 3D-visning ----------
+
+    def _route_for_3d(self):
+        """GPX-løypa i løypemodus, eller kartløypa når en strukturert økt
+        vises i Kart/3D-visning (se MainWindow.route_for_3d)."""
+        getter = getattr(self.w, "route_for_3d", None)
+        return getter() if getter else self.w.route
 
     def route_3d(self) -> dict:
         """Løypa som lon/lat/høyde-punkter for 3D-siden."""
-        route = self.w.route
+        route = self._route_for_3d()
         if not route or not route.points:
             return {"ok": True, "route": None}
         return {
@@ -123,12 +147,38 @@ class RemoteController:
         """Hentes av 3D-siden hvert sekund. Avstanden langs løypa er nok,
         siden siden selv har løypa og regner ut posisjon og retning."""
         w = self.w
-        route = w.route
+        route = self._route_for_3d()
+        route_id = f"{id(route)}-{route.revision}" if route else None
+
+        # Strukturert økt som sykles langs en kartløype (Kart/3D-visning)
+        map_pos = w.workout_map_position() if hasattr(w, "workout_map_position") else None
+        if (map_pos is not None and not self._route_running()
+                and route is not None and route is getattr(w, "workout_map_route", None)):
+            etick = w._last_engine_tick
+            return {
+                "ok": True,
+                "route_id": route_id,
+                "running": True,
+                "paused": bool(w.engine.is_paused),
+                "distance_m": map_pos.distance_m,
+                "reversed": False,
+                "speed_kmh": round(map_pos.speed_kmh, 1),
+                "grade": map_pos.grade_percent,
+                "elevation_m": round(map_pos.elevation_m),
+                "elapsed_s": round(etick.elapsed_s) if etick else 0,
+                "power": w.latest_power,
+                "cadence": round(w.latest_cadence) if w.latest_cadence is not None else None,
+                "hr": w.latest_hr,
+                "time": time.time(),
+                "others": [],
+            }
+
         tick = w._last_route_tick
         running = self._route_running()
         return {
+            "others": self._others_3d(route),
             "ok": True,
-            "route_id": f"{id(route)}-{route.revision}" if route else None,
+            "route_id": route_id,
             "running": running,
             "paused": bool(running and w.route_engine.is_paused),
             "distance_m": tick.distance_m if (running and tick) else 0.0,
@@ -192,6 +242,8 @@ class RemoteController:
             if cmd == "turn":
                 if not self._route_running():
                     return _err("Ingen løype pågår")
+                if getattr(w, "route_following", lambda: False)():
+                    return _err("Lederen bestemmer retningen mens du holder følge")
                 w._on_turn_route_clicked()
                 return _ok("Snudd – kjører motsatt vei" if w.route_engine.is_reversed
                            else "Snudd – kjører fremover igjen")
@@ -213,6 +265,14 @@ class RemoteController:
                     return _err("Ingen strukturert økt pågår")
                 w.erg_checkbox.setChecked(bool(params.get("enabled")))
                 return _ok("ERG " + ("på" if params.get("enabled") else "av"))
+            if cmd == "follow":
+                g = self._group()
+                if g is None or not g.active:
+                    return _err("Du er ikke med i en gruppe")
+                if g.is_leader:
+                    return _err("Du er leder – de andre følger deg")
+                g.set_hold(bool(params.get("enabled")))
+                return _ok("Hold følge " + ("på" if g.hold else "av"))
             if cmd == "load":
                 return self._load(int(params.get("workout_id")))
         except (TypeError, ValueError):
@@ -225,7 +285,7 @@ class RemoteController:
             return _err("En økt pågår allerede")
         if not w.ble_client:
             return _err("Rulla er ikke tilkoblet (koble til på datamaskinen først)")
-        if not w.route_session_widget.isHidden() and w.route and w.start_route_button.isEnabled():
+        if w.current_ride_mode() == "route" and w.route and w.start_route_button.isEnabled():
             w._on_start_route_clicked()
             return _ok("Løype startet")
         if w.workout and w.start_button.isEnabled():

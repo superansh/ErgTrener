@@ -52,6 +52,11 @@ PAGE_3D_HTML = r"""<!doctype html>
   #flash.show { opacity: 1; }
   #login { display: none; flex-direction: column; gap: 10px; align-items: center; }
   #login input { font-size: 22px; width: 160px; text-align: center; padding: 6px; border-radius: 8px; border: 0; }
+  .other { display: flex; align-items: center; gap: 5px; pointer-events: none; }
+  .other .dot { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #fff;
+    box-shadow: 0 1px 5px rgba(0,0,0,.5); flex: none; }
+  .other .tag { background: rgba(16,20,24,.72); color: #fff; font-size: 12px; font-weight: 600;
+    padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
   .grade-up { color: #ff8a65; } .grade-down { color: #81d4fa; }
   .maplibregl-ctrl-attrib { font-size: 10px; }
   @media (max-width: 700px) {
@@ -223,6 +228,7 @@ async function loadRoute() {
     message("Ingen løype er lastet i ErgTrener.<br>Velg Verktøy → «Lag løype på kart» i appen.");
     return;
   }
+  updateOthers([]);
   Object.assign(R, { id: r.route.id, coords: r.route.coords, dist: r.route.dist,
                      total: r.route.total_m, name: r.route.name, flat: r.route.flat || [] });
   const es = R.coords.map(c => c[2]);
@@ -366,6 +372,14 @@ function frame(now) {
       map.jumpTo({ center: [p[0], p[1]], bearing: 0, pitch: 0, zoom: 15.5,
                    padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     }
+    for (const o of Object.values(OTHERS)) {
+      const oage = Math.min(3, (now - o.at) / 1000);
+      const opred = Math.max(0, Math.min(R.total, o.d + (o.rev ? -1 : 1) * o.speed / 3.6 * oage));
+      if (o.disp === null || Math.abs(opred - o.disp) > 300) o.disp = opred;
+      else o.disp += (opred - o.disp) * Math.min(1, dt * 3);
+      const op = posAt(o.disp);
+      if (op) o.marker.setLngLat([op[0], op[1]]);
+    }
     if (now - S.lastDoneUpdate > 500) {
       S.lastDoneUpdate = now;
       map.getSource("done")?.setData(line(sliceTo(d)));
@@ -377,9 +391,37 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// ---------- andre ryttere (Sykle sammen) ----------
+const OTHERS = {};
+function updateOthers(list) {
+  const seen = new Set();
+  for (const o of (list || [])) {
+    const key = o.id || o.name;
+    seen.add(key);
+    let e = OTHERS[key];
+    if (!e) {
+      const el = document.createElement("div");
+      el.className = "other";
+      el.innerHTML = '<div class="dot"></div><div class="tag"></div>';
+      const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-9, 0] });
+      e = OTHERS[key] = { el, marker, disp: null, added: false };
+    }
+    e.el.querySelector(".dot").style.background = o.color;
+    e.el.querySelector(".tag").textContent = (o.leader ? "★ " : "") + o.name;
+    e.d = o.distance_m; e.rev = !!o.reversed; e.speed = o.speed_kmh || 0; e.at = performance.now();
+    if (!e.added && R.coords.length) {
+      const p = posAt(e.d); e.marker.setLngLat([p[0], p[1]]).addTo(map); e.added = true; e.disp = e.d;
+    }
+  }
+  for (const key of Object.keys(OTHERS)) {
+    if (!seen.has(key)) { OTHERS[key].marker.remove(); delete OTHERS[key]; }
+  }
+}
+
 function fmt(v) { return v === null || v === undefined ? "–" : v; }
 function applyPos(pos) {
   S.last = pos; S.lastAt = performance.now();
+  updateOthers(pos.others);
   $("power").textContent = fmt(pos.power);
   $("hr").textContent = fmt(pos.hr);
   $("cad").textContent = fmt(pos.cadence);

@@ -2,6 +2,18 @@
 
 **Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
 
+### Nytt i 2026.11.29b
+- «Sykle sammen»: lag en gruppe (kode på 6 tegn) eller bli med, lederen deler løypa, start sammen med nedtelling.
+- Hold følge: hold lederens posisjon uansett watt; slå av for å kjøre i eget tempo og se de andre som prikker på kart, høydeprofil og i 3D.
+- Relé på Cloudflare (mappa `relay/`, se `relay/README.md`). Ingen konto trengs for å bli med.
+
+### Nytt i 2026.11.29
+- Nytt hovedvindu med sidemeny: I dag, Økter, Løyper, Fremgang, Restitusjon, Treningsplan, Innstillinger, Verktøy, Hjelp.
+- «I dag» er startside når en treningsplan er aktiv: dagens økt, «Last dagens økt», Fullført og resten av uka.
+- Live-tall som store fliser (Effekt, Mål, Puls, Kadens, Fart).
+- Strukturert økt kan vises som Vanlig, Kart eller 3D: ERG styrer som før, mens du sykler langs en valgt løype på kartet/3D.
+- Banner med Garmin-opplasting etter lagret økt.
+
 ### Nytt i 2026.11.28b
 
 * **Brukerveiledning:** [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) forklarer alle

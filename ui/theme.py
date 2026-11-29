@@ -139,6 +139,145 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0;
 }
 
+/* --- Sidemeny (ui/sidebar.py) --- */
+QFrame#sidebar {
+    background-color: #FFFFFF;
+    border: none;
+    border-right: 1px solid #E0E6EA;
+}
+QFrame#sidebar QLabel { background: transparent; }
+QLabel#sidebarTitle {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0277BD;
+    padding: 0 6px;
+}
+QFrame#sidebarLine { background-color: #ECEFF1; border: none; }
+QPushButton#navButton, QPushButton#navAction {
+    text-align: left;
+    background-color: transparent;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+QPushButton#navButton { font-size: 14px; font-weight: 500; }
+QPushButton#navAction { color: #455A64; }
+QPushButton#navButton:hover, QPushButton#navAction:hover { background-color: #E3F2FD; }
+QPushButton#navButton:pressed, QPushButton#navAction:pressed { background-color: #B3E5FC; }
+QPushButton#navButton:checked {
+    background-color: #E1F5FE;
+    color: #0277BD;
+    font-weight: 700;
+}
+QPushButton#navAction:disabled { background-color: transparent; color: #B0BEC5; }
+QLabel#navStatus {
+    color: #546E7A;
+    font-size: 11px;
+    padding: 6px 8px 8px 8px;
+}
+
+/* --- Sideoverskrifter og infotekst --- */
+QLabel#pageTitle { font-size: 22px; font-weight: 700; color: #263238; }
+QLabel#pageSubtitle { font-size: 13px; color: #607D8B; }
+QLabel#sectionTitle { font-size: 14px; font-weight: 600; color: #455A64; margin-top: 4px; }
+QLabel#infoText { font-size: 14px; color: #37474F; }
+QLabel#infoTextStrong { font-size: 15px; font-weight: 600; color: #37474F; }
+QLabel#nextText { font-size: 14px; color: #78909C; }
+QLabel#cueText { font-size: 14px; font-weight: 600; color: #EF6C00; }
+QLabel#placeholder {
+    color: #78909C;
+    font-size: 14px;
+    border: 2px dashed #CFD8DC;
+    border-radius: 10px;
+    padding: 24px;
+}
+
+/* --- Live-fliser (ui/live_tiles.py) --- */
+QFrame#liveTile {
+    background-color: #FFFFFF;
+    border: 1px solid #E0E6EA;
+    border-radius: 10px;
+}
+QFrame#liveTile QLabel { background: transparent; }
+QLabel#tileTitle { color: #78909C; font-size: 10px; font-weight: 600; }
+QLabel#tileValue { color: #263238; font-size: 30px; font-weight: 700; }
+QLabel#tileUnit { color: #90A4AE; font-size: 13px; }
+QLabel#tileSub { color: #90A4AE; font-size: 11px; }
+
+/* --- Segmentert visningsvalg (Vanlig | Kart | 3D) --- */
+QPushButton#segLeft, QPushButton#segMid, QPushButton#segRight {
+    border-radius: 0;
+    padding: 6px 14px;
+    margin: 0;
+}
+QPushButton#segLeft { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+QPushButton#segRight { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
+QPushButton#segLeft:checked, QPushButton#segMid:checked, QPushButton#segRight:checked {
+    background-color: #4FC3F7;
+    border-color: #4FC3F7;
+    color: #FFFFFF;
+    font-weight: 600;
+}
+
+/* --- Kort («I dag»-siden) --- */
+QFrame#card, QFrame#heroCard {
+    background-color: #FFFFFF;
+    border: 1px solid #E0E6EA;
+    border-radius: 12px;
+}
+QFrame#heroCard { border-left: 5px solid #4FC3F7; }
+QFrame#card QLabel, QFrame#heroCard QLabel,
+QFrame#card QCheckBox, QFrame#heroCard QCheckBox { background: transparent; }
+QFrame#card QCheckBox::indicator, QFrame#heroCard QCheckBox::indicator {
+    width: 14px; height: 14px;
+    border: 1px solid #90A4AE; border-radius: 3px; background: #FFFFFF;
+}
+QFrame#card QCheckBox::indicator:checked, QFrame#heroCard QCheckBox::indicator:checked {
+    background: #43A047; border-color: #43A047;
+}
+QLabel#heroTitle { font-size: 22px; font-weight: 700; color: #263238; }
+QLabel#heroMeta { font-size: 14px; color: #0277BD; font-weight: 600; }
+QLabel#cardTitle { font-size: 17px; font-weight: 700; }
+QLabel#cardText { font-size: 13px; color: #455A64; }
+QLabel#cardHint { color: #90A4AE; }
+QLabel#weekCell { color: #37474F; }
+QLabel#weekToday { color: #0277BD; font-weight: 700; }
+QLabel#weekRest { color: #B0BEC5; }
+QLabel#weekDone { color: #43A047; font-weight: 700; }
+QScrollArea { background: transparent; border: none; }
+
+/* --- Sykle sammen (ui/group_page.py) --- */
+QFrame#groupPanel {
+    background-color: #FFFFFF;
+    border: 1px solid #E0E6EA;
+    border-radius: 12px;
+}
+QFrame#groupPanel QLabel, QFrame#groupPanel QCheckBox { background: transparent; }
+QFrame#groupPanel QCheckBox::indicator {
+    width: 14px; height: 14px;
+    border: 1px solid #90A4AE; border-radius: 3px; background: #FFFFFF;
+}
+QFrame#groupPanel QCheckBox::indicator:checked { background: #43A047; border-color: #43A047; }
+QFrame#groupPanel QCheckBox::indicator:disabled { background: #ECEFF1; border-color: #CFD8DC; }
+QLabel#groupCode { font-size: 34px; font-weight: 700; color: #0277BD; letter-spacing: 3px; }
+QLabel#groupBadge {
+    background-color: #E3F2FD; color: #0277BD; border-radius: 6px;
+    padding: 1px 6px; font-size: 11px; font-weight: 700;
+}
+QLabel#memberCell { color: #37474F; }
+QLabel#memberHint { color: #78909C; font-size: 12px; }
+QCheckBox#holdCheck { font-size: 15px; font-weight: 600; }
+QLineEdit#codeEdit { font-size: 18px; font-weight: 600; letter-spacing: 2px; }
+
+/* --- Banner etter lagret økt --- */
+QFrame#savedBanner {
+    background-color: #E8F5E9;
+    border: 1px solid #A5D6A7;
+    border-radius: 8px;
+}
+QFrame#savedBanner QLabel { background: transparent; color: #2E7D32; }
+QPushButton#bannerClose { border: none; background: transparent; padding: 4px 8px; color: #66BB6A; }
+
 QToolTip {
     background-color: #263238;
     color: #FFFFFF;

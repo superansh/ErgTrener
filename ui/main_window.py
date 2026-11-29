@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QFileDialog, QSpinBox, QComboBox, QMessageBox, QCheckBox, QLineEdit, QDialog,
-    QMenu, QToolButton
+    QFrame, QStackedWidget, QButtonGroup,
 )
 from PyQt6.QtCore import Qt, QTimer
 import pyqtgraph as pg
@@ -41,6 +41,12 @@ from data.fit_export import export_session_to_fit
 from ui.workout_profile import WorkoutProfileWidget
 from ui.plan_dialog import PlanDialog
 from ui.route_map_widget import RouteMapWidget
+from ui.sidebar import Sidebar
+from ui.live_tiles import LiveTilesBar, NO_VALUE
+from ui.today_page import TodayPage
+from ui.group_page import GroupPage, GroupPanel
+from ui.group_session import GroupSession
+from workout.map_ride import MapRide
 from ui.workout_builder_dialog import WorkoutBuilderDialog
 from ui.garmin_import_dialog import GarminImportDialog
 from ui.history_dialog import HistoryDialog
@@ -61,6 +67,9 @@ POWER_AVG_WINDOW_S = 3.0
 STEP_BEEP_AT_S = 3.0          # lydsignal så mange sekunder før stegbytte
 MIN_RECOVER_POINTS = 30       # kortere etterlatte opptak forkastes stille
 
+WORKOUT_VIEWS = ("vanlig", "kart", "3d")
+MAP_VIEWS = ("kart", "3d")    # visninger der strukturert økt sykles langs en kartløype
+
 
 def _safe_filename(name: str, fallback: str = "okt") -> str:
     return "".join(c for c in name if c.isalnum() or c in " -_").strip() or fallback
@@ -77,7 +86,8 @@ class MainWindow(QWidget):
         super().__init__()
         from version import VERSION
         self.setWindowTitle(f"Enkel ERG-trener  v{VERSION}")
-        self.resize(900, 600)
+        self.resize(1180, 800)
+        self.setMinimumSize(1000, 640)
 
         self.ble_client: TrainerBLEClient | None = None
         self.hr_client: HeartRateBLEClient | None = None
@@ -112,24 +122,112 @@ class MainWindow(QWidget):
 
         self._build_ui()
 
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
+    # Sideindekser i sidemenyen / QStackedWidget
+    PAGE_TODAY = 0
+    PAGE_WORKOUT = 1
+    PAGE_ROUTE = 2
+    PAGE_GROUP = 3
 
-        # --- Statuslinje + innstillinger ---
-        status_row = QHBoxLayout()
-        self.settings_button = QPushButton("⚙ Innstillinger")
-        self.settings_button.clicked.connect(self._on_open_settings_clicked)
-        self.settings_summary_label = QLabel("")
-        self.settings_summary_label.setStyleSheet("color: #555;")
-        status_row.addWidget(self.settings_button)
-        status_row.addWidget(self.settings_summary_label, stretch=1)
-        layout.addLayout(status_row)
+    def _build_ui(self):
+        root = QHBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
 
         self._build_settings_dialog()
 
-        # --- Bibliotek-rad ---
+        # ================= Sidemeny =================
+        self.sidebar = Sidebar("ErgTrener")
+        self.nav_today_button = self.sidebar.add_page("\u2600\ufe0f  I dag")
+        self.nav_workout_button = self.sidebar.add_page("📋  Økter")
+        self.nav_route_button = self.sidebar.add_page("🗺  Løyper")
+        self.nav_group_button = self.sidebar.add_page("👥  Sykle sammen")
+        self.sidebar.page_selected.connect(self._on_page_selected)
+        self.sidebar.add_separator()
+        self.show_history_button = self.sidebar.add_action("📈  Fremgang", self._on_show_history_clicked)
+        self.show_health_button = self.sidebar.add_action(
+            "💤  Restitusjon", self._on_show_health_clicked,
+            tooltip="HRV, søvn, hvilepuls og dagsform fra Garmin")
+        self.show_plan_button = self.sidebar.add_action("🗓  Treningsplan", self._on_show_plan_clicked)
+
+        self.sidebar.start_bottom()
+        # Tilkoblingsstatus (trainer/puls/FTP) - samme data som før
+        self.settings_summary_label = QLabel("")
+        self.settings_summary_label.setObjectName("navStatus")
+        self.settings_summary_label.setWordWrap(True)
+        self.settings_summary_label.setTextFormat(Qt.TextFormat.RichText)
+        self.sidebar.add_widget(self.settings_summary_label)
+        self.settings_button = self.sidebar.add_action("\u2699\ufe0f  Innstillinger", self._on_open_settings_clicked)
+        # Verktøy er en vanlig knapp som åpner en liten dialog: nedtrekksmenyer
+        # (QMenu-popup) åpnet seg ikke på macOS sammen med qasync.
+        self.tools_button = self.sidebar.add_action("🧰  Verktøy", self._on_tools_clicked)
+        self.help_button = self.sidebar.add_action(
+            "❓  Hjelp", self._on_help_clicked, tooltip="Åpner brukerveiledningen")
+        root.addWidget(self.sidebar)
+
+        # ================= Innhold =================
+        content = QWidget()
+        content.setObjectName("content")
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(20, 16, 20, 16)
+        content_layout.setSpacing(10)
+        root.addWidget(content, stretch=1)
+
+        # --- Banner etter lagret økt (med Garmin-opplasting) ---
+        self.saved_banner = QFrame()
+        self.saved_banner.setObjectName("savedBanner")
+        banner_row = QHBoxLayout(self.saved_banner)
+        banner_row.setContentsMargins(12, 6, 6, 6)
+        self.saved_banner_label = QLabel("")
+        self.saved_banner_label.setObjectName("bannerText")
+        banner_row.addWidget(self.saved_banner_label, stretch=1)
+        self.upload_garmin_button = QPushButton("Last opp til Garmin")
+        self.upload_garmin_button.clicked.connect(self._on_upload_to_garmin_clicked)
+        self.upload_garmin_button.setEnabled(False)
+        banner_row.addWidget(self.upload_garmin_button)
+        banner_close = QPushButton("✕")
+        banner_close.setObjectName("bannerClose")
+        banner_close.setToolTip("Skjul")
+        banner_close.clicked.connect(lambda: self.saved_banner.setVisible(False))
+        banner_row.addWidget(banner_close)
+        self.saved_banner.setVisible(False)
+        content_layout.addWidget(self.saved_banner)
+
+        self.page_stack = QStackedWidget()
+        content_layout.addWidget(self.page_stack, stretch=1)
+
+        # --- Live-tall som fliser. Én felles rad som flyttes inn på den
+        # ridevisningen som vises (se _on_page_selected). ---
+        self.live_tiles = LiveTilesBar()
+        self.power_label = self.live_tiles.power.value_label
+        self.target_label = self.live_tiles.target.value_label
+        self.hr_label = self.live_tiles.hr.value_label
+        self.cadence_label = self.live_tiles.cadence.value_label
+        self.speed_label = self.live_tiles.speed.value_label
+
+        # ---------- Side 0: I dag ----------
+        self.today_page = TodayPage(
+            on_load_workout=self._load_workout_by_id,
+            on_open_plan=self._on_show_plan_clicked,
+        )
+        self.page_stack.addWidget(self.today_page)
+
+        # ---------- Side 1: Økter ----------
+        workout_page = QWidget()
+        workout_page_layout = QVBoxLayout(workout_page)
+        workout_page_layout.setContentsMargins(0, 0, 0, 0)
+        workout_page_layout.setSpacing(10)
+
+        title_row = QHBoxLayout()
+        workout_title = QLabel("Økter")
+        workout_title.setObjectName("pageTitle")
+        title_row.addWidget(workout_title)
+        title_row.addSpacing(12)
+        self.workout_label = QLabel("Ingen økt lastet")
+        self.workout_label.setObjectName("pageSubtitle")
+        title_row.addWidget(self.workout_label, stretch=1, alignment=Qt.AlignmentFlag.AlignBottom)
+        workout_page_layout.addLayout(title_row)
+
         library_row = QHBoxLayout()
-        library_label = QLabel("Bibliotek:")
         self.library_category_combo = QComboBox()
         self.library_category_combo.addItem("Alle kategorier", "alle")
         self.library_category_combo.addItem("Terskel/FTP", "terskel")
@@ -140,80 +238,26 @@ class MainWindow(QWidget):
         self.library_category_combo.addItem("FTP-test", "test")
         self.library_category_combo.addItem("Egne økter", "egen")
         self.library_category_combo.currentIndexChanged.connect(self._refresh_library_combo)
-
         self.library_workout_combo = QComboBox()
         self.library_workout_combo.setMinimumWidth(250)
-
         self.load_from_library_button = QPushButton("Last valgt økt")
         self.load_from_library_button.clicked.connect(self._on_load_from_library_clicked)
-
-        self.show_plan_button = QPushButton("Treningsplan")
-        self.show_plan_button.clicked.connect(self._on_show_plan_clicked)
-
-        self.show_history_button = QPushButton("Fremgang")
-        self.show_history_button.clicked.connect(self._on_show_history_clicked)
-
-        # --- Verktøy-meny: samler alt av import/eksport/design ett sted,
-        # slik at hovedbildet ikke druknes i knapper for handlinger som
-        # brukes sjeldnere enn "velg og last en økt". ---
-        # På macOS åpnet ikke nedtrekksmenyen seg (QMenu-popup sammen med
-        # qasync sin hendelsesløkke). Verktøy er derfor en vanlig knapp som
-        # åpner en liten dialog - dialoger fungerer pålitelig overalt.
-        self.show_health_button = QPushButton("Restitusjon")
-        self.show_health_button.setToolTip("HRV, søvn, hvilepuls og dagsform fra Garmin")
-        self.show_health_button.clicked.connect(self._on_show_health_clicked)
-
-        self.tools_button = QPushButton("Verktøy")
-        self.tools_button.clicked.connect(self._on_tools_clicked)
-
-        library_row.addWidget(library_label)
         library_row.addWidget(self.library_category_combo)
-        library_row.addWidget(self.library_workout_combo)
+        library_row.addWidget(self.library_workout_combo, stretch=1)
         library_row.addWidget(self.load_from_library_button)
-        library_row.addWidget(self.show_plan_button)
-        library_row.addWidget(self.show_history_button)
-        library_row.addWidget(self.show_health_button)
-        library_row.addWidget(self.tools_button)
-        self.help_button = QPushButton("Hjelp")
-        self.help_button.setToolTip("Åpner brukerveiledningen")
-        self.help_button.clicked.connect(self._on_help_clicked)
-        library_row.addWidget(self.help_button)
-        layout.addLayout(library_row)
+        workout_page_layout.addLayout(library_row)
 
-        # --- Gjeldende valg (alltid synlig, oppdateres av begge lastestier) ---
-        current_selection_row = QHBoxLayout()
-        self.workout_label = QLabel("Ingen økt lastet")
-        self.route_label = QLabel("Ingen løype lastet")
-        current_selection_row.addWidget(self.workout_label)
-        current_selection_row.addWidget(self.route_label, stretch=1)
-        layout.addLayout(current_selection_row)
+        self._workout_tiles_slot = QVBoxLayout()
+        workout_page_layout.addLayout(self._workout_tiles_slot)
 
-        # --- Live-tall (alltid synlig - relevant i begge moduser) ---
-        stats_row = QHBoxLayout()
-        self.power_label = QLabel("Effekt: --- W")
-        self.cadence_label = QLabel("Kadence: --- rpm")
-        self.hr_label = QLabel("Puls: --- bpm")
-        for lbl in (self.power_label, self.cadence_label, self.hr_label):
-            lbl.setStyleSheet("font-size: 18px; font-weight: bold;")
-            stats_row.addWidget(lbl)
-        layout.addLayout(stats_row)
-
-        self.upload_garmin_button = QPushButton("Last opp siste økt til Garmin")
-        self.upload_garmin_button.clicked.connect(self._on_upload_to_garmin_clicked)
-        self.upload_garmin_button.setEnabled(False)
-        layout.addWidget(self.upload_garmin_button)
-
-        # --- Strukturert økt-seksjon (vises når en .zwo-økt er lastet/aktiv) ---
+        # --- Strukturert økt-visning ---
         self.workout_session_widget = QWidget()
         workout_session_layout = QVBoxLayout(self.workout_session_widget)
         workout_session_layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.workout_session_widget)
+        workout_session_layout.setSpacing(8)
+        workout_page_layout.addWidget(self.workout_session_widget, stretch=1)
 
-        workout_mode_header = QLabel("📋 Strukturert økt")
-        workout_mode_header.setStyleSheet("font-size: 14px; font-weight: bold; color: #4FC3F7;")
-        workout_session_layout.addWidget(workout_mode_header)
-
-        # --- Start/stopp-rad ---
+        # Start/stopp + visningsvalg
         control_row = QHBoxLayout()
         self.start_button = QPushButton("Start økt")
         self.start_button.setObjectName("startButton")
@@ -230,12 +274,42 @@ class MainWindow(QWidget):
         )
         self.stop_button.clicked.connect(self._on_stop_clicked)
         self.stop_button.setEnabled(False)
-        self.target_label = QLabel("Mål: --- W")
-        self.target_label.setStyleSheet("font-size: 18px; font-weight: bold;")
-        self.erg_checkbox = QCheckBox("ERG-modus (automatisk motstand)")
+        self.skip_step_button = QPushButton("Hopp over steg ⏭")
+        self.skip_step_button.setToolTip("Hopper rett til neste steg i økten")
+        self.skip_step_button.clicked.connect(self._on_skip_step_clicked)
+        self.skip_step_button.setEnabled(False)
+        control_row.addWidget(self.start_button)
+        control_row.addWidget(self.pause_button)
+        control_row.addWidget(self.stop_button)
+        control_row.addWidget(self.skip_step_button)
+        control_row.addStretch(1)
+
+        # Segmentert visningsvalg: Vanlig | Kart | 3D
+        self.workout_view_group = QButtonGroup(self)
+        self.workout_view_group.setExclusive(True)
+        self.workout_view_buttons: dict[str, QPushButton] = {}
+        for i, (key, text, tip) in enumerate((
+            ("vanlig", "Vanlig", "Profilgraf og sanntidsgraf"),
+            ("kart", "Kart", "Sykle økta langs en løype på kartet (ERG som vanlig)"),
+            ("3d", "3D", "Som Kart, og åpner løypa i 3D i nettleseren"),
+        )):
+            btn = QPushButton(text)
+            btn.setCheckable(True)
+            btn.setToolTip(tip)
+            btn.setObjectName("segLeft" if i == 0 else ("segRight" if i == 2 else "segMid"))
+            self.workout_view_group.addButton(btn)
+            btn.clicked.connect(lambda _=False, k=key: self._on_workout_view_clicked(k))
+            self.workout_view_buttons[key] = btn
+            control_row.addWidget(btn)
+        control_row.setSpacing(6)
+        workout_session_layout.addLayout(control_row)
+
+        # Justeringer: ERG, ±W, ±%, pulsstyring
+        adjust_row = QHBoxLayout()
+        self.erg_checkbox = QCheckBox("ERG-modus")
+        self.erg_checkbox.setToolTip("Automatisk motstand: traineren holder måleffekten")
         self.erg_checkbox.setChecked(True)
         self.erg_checkbox.toggled.connect(self._on_erg_toggled)
-
         self.power_down_button = QPushButton("−1 W")
         self.power_down_button.setToolTip("Reduser måleffekten manuelt med 1 watt")
         self.power_down_button.clicked.connect(lambda: self._on_adjust_power_offset(-1))
@@ -249,7 +323,6 @@ class MainWindow(QWidget):
         self.intensity_up_button = QPushButton("+5 %")
         self.intensity_up_button.setToolTip("Øk hele økta med 5 % av planlagt effekt")
         self.intensity_up_button.clicked.connect(lambda: self._on_adjust_intensity(5))
-
         self.hr_mode_checkbox = QCheckBox("Pulsstyrt:")
         self.hr_mode_checkbox.setToolTip(
             "Effekten justeres sakte for å holde målpulsen, i stedet for øktas wattmål.\n"
@@ -262,84 +335,133 @@ class MainWindow(QWidget):
         self.hr_target_input.setValue(135)
         self.hr_target_input.setSuffix(" bpm")
         self.hr_target_input.valueChanged.connect(self._on_hr_mode_changed)
+        adjust_row.addWidget(self.erg_checkbox)
+        adjust_row.addSpacing(12)
+        adjust_row.addWidget(self.power_down_button)
+        adjust_row.addWidget(self.power_up_button)
+        adjust_row.addWidget(self.intensity_down_button)
+        adjust_row.addWidget(self.intensity_up_button)
+        adjust_row.addWidget(self.power_offset_label)
+        adjust_row.addSpacing(12)
+        adjust_row.addWidget(self.hr_mode_checkbox)
+        adjust_row.addWidget(self.hr_target_input)
+        adjust_row.addStretch(1)
+        workout_session_layout.addLayout(adjust_row)
 
-        control_row.addWidget(self.start_button)
-        control_row.addWidget(self.pause_button)
-        control_row.addWidget(self.stop_button)
-        control_row.addWidget(self.target_label)
-        control_row.addWidget(self.erg_checkbox)
-        control_row.addWidget(self.power_down_button)
-        control_row.addWidget(self.power_offset_label)
-        control_row.addWidget(self.power_up_button)
-        control_row.addWidget(self.intensity_down_button)
-        control_row.addWidget(self.intensity_up_button)
-        control_row.addWidget(self.hr_mode_checkbox)
-        control_row.addWidget(self.hr_target_input)
-        workout_session_layout.addLayout(control_row)
-
-        # --- Steg-timer ---
+        # Steg-timer
         step_row = QHBoxLayout()
         self.step_label = QLabel("Steg: -- / --")
         self.step_timer_label = QLabel("Tid i steg: 0:00 / 0:00")
         self.total_remaining_label = QLabel("Gjenstår totalt: --:--")
         self.workout_distance_label = QLabel("Distanse: --- km")
-        self.workout_speed_label = QLabel("Fart: --- km/t")
-        for lbl in (self.step_label, self.step_timer_label, self.total_remaining_label, self.workout_distance_label, self.workout_speed_label):
-            lbl.setStyleSheet("font-size: 15px;")
+        for lbl in (self.step_label, self.step_timer_label, self.total_remaining_label,
+                    self.workout_distance_label):
+            lbl.setObjectName("infoText")
             step_row.addWidget(lbl)
-        self.skip_step_button = QPushButton("Hopp over steg ⏭")
-        self.skip_step_button.setToolTip("Hopper rett til neste steg i økten")
-        self.skip_step_button.clicked.connect(self._on_skip_step_clicked)
-        self.skip_step_button.setEnabled(False)
-        step_row.addWidget(self.skip_step_button)
+        step_row.addStretch(1)
         workout_session_layout.addLayout(step_row)
 
-        # --- Neste steg, kadensmål og tekstmeldinger fra økta ---
+        # Neste steg, kadensmål og tekstmeldinger fra økta
         cue_row = QHBoxLayout()
         self.next_step_label = QLabel("Neste: --")
-        self.next_step_label.setStyleSheet("font-size: 15px; color: #888;")
+        self.next_step_label.setObjectName("nextText")
         self.cue_label = QLabel("")
-        self.cue_label.setStyleSheet("font-size: 15px; font-weight: bold; color: #FFB74D;")
+        self.cue_label.setObjectName("cueText")
         cue_row.addWidget(self.next_step_label)
         cue_row.addWidget(self.cue_label, stretch=1)
         workout_session_layout.addLayout(cue_row)
 
-        # --- Øktoversikt (profilgraf med bevegelig markør) ---
+        # Øktoversikt (profilgraf med bevegelig markør)
         self.profile_widget = WorkoutProfileWidget()
-        self.profile_widget.setFixedHeight(180)
+        self.profile_widget.setFixedHeight(170)
         workout_session_layout.addWidget(self.profile_widget)
 
-        # --- Sanntidsgraf (faktisk vs. mål) ---
+        # Sanntidsgraf (faktisk vs. mål) - visning «Vanlig»
         self.plot_widget = pg.PlotWidget()
         self.plot_widget.setLabel("left", "Watt")
         self.plot_widget.setLabel("bottom", "Sekunder")
         self.plot_widget.addLegend()
         self.power_curve = self.plot_widget.plot(pen="y", name="Faktisk effekt")
         self.target_curve = self.plot_widget.plot(pen="c", name="Måleffekt")
-        workout_session_layout.addWidget(self.plot_widget)
+        workout_session_layout.addWidget(self.plot_widget, stretch=1)
+
+        # Kart over valgt løype - visning «Kart»/«3D»
+        self.workout_map_panel = QWidget()
+        map_panel_layout = QVBoxLayout(self.workout_map_panel)
+        map_panel_layout.setContentsMargins(0, 0, 0, 0)
+        map_panel_layout.setSpacing(6)
+        map_pick_row = QHBoxLayout()
+        map_pick_row.addWidget(QLabel("Løype:"))
+        self.workout_map_route_combo = QComboBox()
+        self.workout_map_route_combo.setMinimumWidth(220)
+        self.workout_map_route_combo.activated.connect(self._on_workout_map_route_chosen)
+        map_pick_row.addWidget(self.workout_map_route_combo, stretch=1)
+        self.workout_map_load_button = QPushButton("Last inn GPX …")
+        self.workout_map_load_button.clicked.connect(self._on_workout_map_load_gpx_clicked)
+        map_pick_row.addWidget(self.workout_map_load_button)
+        self.workout_map_3d_button = QPushButton("🏔 Åpne 3D")
+        self.workout_map_3d_button.setToolTip("Åpner 3D-visningen i nettleseren (kan også vises på nettbrett/TV)")
+        self.workout_map_3d_button.clicked.connect(self._on_open_3d_clicked)
+        map_pick_row.addWidget(self.workout_map_3d_button)
+        map_panel_layout.addLayout(map_pick_row)
+        self.workout_map_info_label = QLabel("")
+        self.workout_map_info_label.setObjectName("infoText")
+        map_panel_layout.addWidget(self.workout_map_info_label)
+        self.workout_map_stack = QStackedWidget()
+        self.workout_map_placeholder = QLabel(
+            "Velg en løype over for å sykle økta langs den på kartet.\n"
+            "ERG-målet styres som vanlig – helningen påvirker bare farten på kartet."
+        )
+        self.workout_map_placeholder.setObjectName("placeholder")
+        self.workout_map_placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.workout_map_placeholder.setWordWrap(True)
+        self.workout_map_widget = RouteMapWidget()
+        self.workout_map_stack.addWidget(self.workout_map_placeholder)
+        self.workout_map_stack.addWidget(self.workout_map_widget)
+        map_panel_layout.addWidget(self.workout_map_stack, stretch=1)
+        workout_session_layout.addWidget(self.workout_map_panel, stretch=1)
 
         self._power_history: list[float] = []
         self._target_history: list[float] = []
         self._time_history: list[float] = []
 
-        # --- GPX-løype-seksjon (vises når en løype er lastet/aktiv) ---
+        self.page_stack.addWidget(workout_page)
+
+        # ---------- Side 2: Løyper ----------
+        route_page = QWidget()
+        route_page_layout = QVBoxLayout(route_page)
+        route_page_layout.setContentsMargins(0, 0, 0, 0)
+        route_page_layout.setSpacing(10)
+
+        route_title_row = QHBoxLayout()
+        route_title = QLabel("Løyper")
+        route_title.setObjectName("pageTitle")
+        route_title_row.addWidget(route_title)
+        route_title_row.addSpacing(12)
+        self.route_label = QLabel("Ingen løype lastet")
+        self.route_label.setObjectName("pageSubtitle")
+        route_title_row.addWidget(self.route_label, stretch=1, alignment=Qt.AlignmentFlag.AlignBottom)
+        route_page_layout.addLayout(route_title_row)
+
+        route_load_row = QHBoxLayout()
+        self.plan_route_button = QPushButton("🗺  Lag løype på kart")
+        self.plan_route_button.clicked.connect(self._on_plan_route_clicked)
+        self.load_gpx_button = QPushButton("📂  Last inn GPX")
+        self.load_gpx_button.clicked.connect(self._on_load_gpx_clicked)
+        route_load_row.addWidget(self.plan_route_button)
+        route_load_row.addWidget(self.load_gpx_button)
+        route_load_row.addStretch(1)
+        route_page_layout.addLayout(route_load_row)
+
+        self._route_tiles_slot = QVBoxLayout()
+        route_page_layout.addLayout(self._route_tiles_slot)
+
+        # --- GPX-løype-visning ---
         self.route_session_widget = QWidget()
         route_session_layout = QVBoxLayout(self.route_session_widget)
         route_session_layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.route_session_widget)
-
-        route_mode_header = QLabel("🗺 GPX-løype")
-        route_mode_header.setStyleSheet("font-size: 14px; font-weight: bold; color: #4FC3F7;")
-        route_session_layout.addWidget(route_mode_header)
-
-        route_stats_row = QHBoxLayout()
-        self.route_distance_label = QLabel("Distanse: --- / --- km")
-        self.route_grade_label = QLabel("Helning: --- %")
-        self.route_speed_label = QLabel("Fart: --- km/t")
-        for lbl in (self.route_distance_label, self.route_grade_label, self.route_speed_label):
-            lbl.setStyleSheet("font-size: 16px; font-weight: bold;")
-            route_stats_row.addWidget(lbl)
-        route_session_layout.addLayout(route_stats_row)
+        route_session_layout.setSpacing(8)
+        route_page_layout.addWidget(self.route_session_widget, stretch=1)
 
         route_control_row = QHBoxLayout()
         self.start_route_button = QPushButton("Start løype")
@@ -368,24 +490,65 @@ class MainWindow(QWidget):
         route_control_row.addWidget(self.pause_route_button)
         route_control_row.addWidget(self.turn_route_button)
         route_control_row.addWidget(self.stop_route_button)
+        route_control_row.addStretch(1)
         self.view_3d_button = QPushButton("🏔 3D-visning")
         self.view_3d_button.setToolTip("Åpner løypa i 3D i nettleseren (kan også vises på nettbrett/TV)")
         self.view_3d_button.clicked.connect(self._on_open_3d_clicked)
         route_control_row.addWidget(self.view_3d_button)
         route_session_layout.addLayout(route_control_row)
 
-        self.route_map_widget = RouteMapWidget()
-        self.route_map_widget.setFixedHeight(340)
-        route_session_layout.addWidget(self.route_map_widget)
+        route_stats_row = QHBoxLayout()
+        self.route_distance_label = QLabel("Distanse: --- / --- km")
+        self.route_grade_label = QLabel("Helning: --- %")
+        for lbl in (self.route_distance_label, self.route_grade_label):
+            lbl.setObjectName("infoTextStrong")
+            route_stats_row.addWidget(lbl)
+        route_stats_row.addStretch(1)
+        route_session_layout.addLayout(route_stats_row)
 
-        # Standard ved oppstart: vis strukturert-økt-seksjonen, skjul løype-
-        # seksjonen. Byttes automatisk når brukeren laster en løype/økt.
-        self.route_session_widget.setVisible(False)
+        # Kart + (når man er i en gruppe) kompakt gruppepanel til høyre
+        map_row = QHBoxLayout()
+        map_row.setSpacing(10)
+        self.route_map_widget = RouteMapWidget()
+        map_row.addWidget(self.route_map_widget, stretch=1)
+        saved_group = app_settings.load_settings()
+        self.group_panel = GroupPanel(hold=saved_group.group_hold)
+        self.group_panel.setVisible(False)
+        map_row.addWidget(self.group_panel)
+        route_session_layout.addLayout(map_row, stretch=1)
+
+        self.page_stack.addWidget(route_page)
+
+        # ---------- Side 3: Sykle sammen ----------
+        self.group_page = GroupPage(name=saved_group.group_name, hold=saved_group.group_hold)
+        self.page_stack.addWidget(self.group_page)
+        self.group = GroupSession(self)
+        self.group_page.create_requested.connect(self.group.create)
+        self.group_page.join_requested.connect(self.group.join)
+        self.group_page.leave_requested.connect(self._on_leave_group_clicked)
+        self.group_page.hold_toggled.connect(self.group.set_hold)
+        self.group_panel.hold_toggled.connect(self.group.set_hold)
+        self.group_panel.open_requested.connect(lambda: self._show_page(self.PAGE_GROUP))
 
         self._discovered_devices = []
 
+        # --- Visning for strukturert økt (lagret i innstillingene) ---
+        self._workout_view = "vanlig"
+        self.workout_map_route: Route | None = None
+        self._workout_map_path = ""
+        self._map_ride: MapRide | None = None
+        saved = app_settings.load_settings()
+        self._restore_workout_map_route(saved.workout_map_route)
+        self._set_workout_view(saved.workout_view if saved.workout_view in WORKOUT_VIEWS else "vanlig",
+                               save=False, open_3d=False)
+
         self._refresh_library_combo()
         self._update_settings_summary()
+
+        # Startside: «I dag» hvis en treningsplan er aktiv, ellers «Økter»
+        self.today_page.refresh()
+        self._ride_mode = "workout"
+        self._show_page(self.PAGE_TODAY if self.today_page.has_active_plan() else self.PAGE_WORKOUT)
 
         QTimer.singleShot(300, self._trigger_auto_connect)
         QTimer.singleShot(1200, self._check_unsaved_recordings)
@@ -393,6 +556,227 @@ class MainWindow(QWidget):
         self.update_notifier = UpdateNotifier(
             self, is_busy=lambda: self.stop_button.isEnabled() or self.stop_route_button.isEnabled())
         self.update_notifier.start()
+
+    # ---------- Sider og visninger ----------
+
+    def _on_page_selected(self, index: int):
+        self._show_page(index)
+
+    def _show_page(self, index: int):
+        """Bytter side i innholdsfeltet og flytter live-flisene dit."""
+        self.page_stack.setCurrentIndex(index)
+        self.sidebar.set_current(index)
+        if not self._session_busy():
+            # Ingen økt pågår: ikke vis fart/mål fra forrige økt på en annen side
+            self.live_tiles.speed.set_value(NO_VALUE)
+            self.live_tiles.target.set_value(NO_VALUE)
+            self.live_tiles.target.unit_label.setVisible(True)
+        if index == self.PAGE_WORKOUT:
+            self._ride_mode = "workout"
+            self._workout_tiles_slot.addWidget(self.live_tiles)
+            self.live_tiles.set_target_visible(True)
+            self.live_tiles.setVisible(True)
+            self._refresh_workout_map_combo()
+        elif index == self.PAGE_ROUTE:
+            self._ride_mode = "route"
+            self._route_tiles_slot.addWidget(self.live_tiles)
+            self.live_tiles.set_target_visible(False)
+            self.live_tiles.setVisible(True)
+        elif index == self.PAGE_GROUP:
+            self.live_tiles.setVisible(False)
+            self.group.refresh()
+        else:
+            self.live_tiles.setVisible(False)
+            if not self._session_busy():
+                self.today_page.refresh()
+
+    def current_ride_mode(self) -> str:
+        """'route' eller 'workout': hva Start (også fra mobilen) skal starte,
+        og hvilken økt som pågår. Uten noe som kjører gjelder siste valgte
+        ridevisning (Løyper- eller Økter-siden, eller det som sist ble lastet)."""
+        if self.route_engine and self.route_engine.is_running:
+            return "route"
+        if self.engine and self.engine.is_running:
+            return "workout"
+        return self._ride_mode
+
+    def _session_busy(self) -> bool:
+        return self.stop_button.isEnabled() or self.stop_route_button.isEnabled()
+
+    def _update_busy_state(self):
+        """Mens en økt eller løype pågår kan det ikke lastes noe nytt."""
+        busy = self._session_busy()
+        self.load_from_library_button.setEnabled(not busy and self.library_workout_combo.count() > 0)
+        self.today_page.set_load_enabled(not busy)
+        self.plan_route_button.setEnabled(not busy)
+        self.load_gpx_button.setEnabled(not busy)
+        workout_running = self.stop_button.isEnabled()
+        self.workout_map_route_combo.setEnabled(not workout_running)
+        self.workout_map_load_button.setEnabled(not workout_running)
+
+    # ---------- Visning for strukturert økt: Vanlig | Kart | 3D ----------
+
+    def _on_workout_view_clicked(self, key: str):
+        self._set_workout_view(key, save=True, open_3d=(key == "3d"))
+
+    def _set_workout_view(self, key: str, save: bool = True, open_3d: bool = False):
+        self._workout_view = key
+        self.workout_view_buttons[key].setChecked(True)
+        map_mode = key in MAP_VIEWS
+        self.plot_widget.setVisible(not map_mode)
+        self.workout_map_panel.setVisible(map_mode)
+        self.profile_widget.setFixedHeight(110 if map_mode else 170)
+        self.workout_map_3d_button.setVisible(key == "3d")
+        if map_mode:
+            self._refresh_workout_map_combo()
+        if save:
+            try:
+                app_settings.save_option("workout_view", key)
+            except Exception:
+                logger.exception("Kunne ikke lagre valgt visning")
+        if open_3d:
+            self._on_open_3d_clicked()
+
+    @staticmethod
+    def _routes_dir() -> str:
+        from ui.route_planner_dialog import routes_dir
+        return routes_dir()
+
+    def _saved_route_files(self) -> list[str]:
+        """Lagrede løyper (.gpx) i datamappens loyper/-mappe, sortert på navn."""
+        folder = self._routes_dir()
+        try:
+            names = [f for f in os.listdir(folder) if f.lower().endswith(".gpx") and not f.startswith(".")]
+        except OSError:
+            return []
+        return [os.path.join(folder, f) for f in sorted(names, key=str.lower)]
+
+    def _route_setting_ref(self, path: str) -> str:
+        """Løyper i loyper/ lagres med filnavn (datamappen kan ligge på ulike
+        stier på ulike Mac-er), andre med full sti."""
+        if path and os.path.dirname(os.path.abspath(path)) == os.path.abspath(self._routes_dir()):
+            return os.path.basename(path)
+        return path or ""
+
+    def _resolve_route_ref(self, ref: str) -> str:
+        if not ref:
+            return ""
+        return ref if os.path.isabs(ref) else os.path.join(self._routes_dir(), ref)
+
+    def _refresh_workout_map_combo(self):
+        combo = self.workout_map_route_combo
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("Velg løype …", "")
+        paths = self._saved_route_files()
+        if self._workout_map_path and self._workout_map_path not in paths:
+            paths.insert(0, self._workout_map_path)
+        for path in paths:
+            if path == self._workout_map_path and self.workout_map_route:
+                label = self.workout_map_route.name
+            else:
+                label = os.path.splitext(os.path.basename(path))[0]
+            combo.addItem(label, path)
+        idx = combo.findData(self._workout_map_path) if self._workout_map_path else 0
+        combo.setCurrentIndex(max(0, idx))
+        combo.blockSignals(False)
+
+    def _on_workout_map_route_chosen(self, _index: int):
+        path = self.workout_map_route_combo.currentData() or ""
+        if path == self._workout_map_path:
+            return
+        if not path:
+            self._set_workout_map_route(None, "")
+            return
+        try:
+            route = parse_gpx_file(path)
+        except Exception as e:
+            QMessageBox.warning(self, "Feil ved lasting av GPX", str(e))
+            self._refresh_workout_map_combo()
+            return
+        self._set_workout_map_route(route, path)
+
+    def _on_workout_map_load_gpx_clicked(self):
+        start_dir = self._routes_dir() if os.path.isdir(self._routes_dir()) else ""
+        path, _ = QFileDialog.getOpenFileName(self, "Velg GPX-fil", start_dir, "GPX-løype (*.gpx)")
+        if not path:
+            return
+        try:
+            route = parse_gpx_file(path)
+        except Exception as e:
+            QMessageBox.warning(self, "Feil ved lasting av GPX", str(e))
+            return
+        self._set_workout_map_route(route, path)
+
+    def _set_workout_map_route(self, route: Route | None, path: str, save: bool = True):
+        if self.stop_button.isEnabled():
+            return  # ikke bytt løype midt i en økt (posisjonen ville startet på nytt)
+        self.workout_map_route = route
+        self._workout_map_path = path if route else ""
+        self._map_ride = MapRide(route) if route else None
+        if route:
+            self.workout_map_widget.set_route(route)
+            self.workout_map_stack.setCurrentIndex(1)
+            self._fix_route_structures(route)
+            self._update_workout_map_info(self._map_ride.state())
+        else:
+            self.workout_map_stack.setCurrentIndex(0)
+            self.workout_map_info_label.setText("")
+        self._refresh_workout_map_combo()
+        if save:
+            try:
+                app_settings.save_option("workout_map_route", self._route_setting_ref(self._workout_map_path))
+            except Exception:
+                logger.exception("Kunne ikke lagre valgt kartløype")
+
+    def _restore_workout_map_route(self, ref: str):
+        path = self._resolve_route_ref(ref)
+        if not path or not os.path.isfile(path):
+            return
+        try:
+            self._set_workout_map_route(parse_gpx_file(path), path, save=False)
+        except Exception as e:
+            logger.warning(f"Kunne ikke laste lagret kartløype {path}: {e}")
+
+    def _update_workout_map_info(self, st):
+        route = self.workout_map_route
+        if not route or st is None:
+            self.workout_map_info_label.setText("")
+            return
+        km_total = route.total_distance_m / 1000
+        text = (f"{route.name}  ·  {st.distance_m / 1000:.2f} / {km_total:.2f} km  ·  "
+                f"helning {st.grade_percent:+.1f} %  ·  {st.speed_kmh:.1f} km/t på kartet")
+        if st.lap > 1:
+            text += f"  ·  runde {st.lap}"
+        self.workout_map_info_label.setText(text)
+
+    def _advance_workout_map(self, tick: EngineTick):
+        """Flytter rytteren langs kartløypa (kun visning - ERG påvirkes ikke)."""
+        if self._map_ride is None:
+            return
+        weight = app_settings.load_settings().total_weight_kg
+        st = self._map_ride.advance(tick.elapsed_s, self.latest_power, weight, paused=tick.paused)
+        self.workout_map_widget.update_position(st.distance_m)
+        self._update_workout_map_info(st)
+
+    def workout_map_position(self):
+        """MapRideState når en strukturert økt kjører i Kart/3D-visning med
+        valgt løype (brukes av 3D-siden via remote/controller.py), ellers None."""
+        if not (self.engine and self.engine.is_running):
+            return None
+        if self._map_ride is None or self._workout_view not in MAP_VIEWS:
+            return None
+        return self._map_ride.state()
+
+    def route_for_3d(self) -> Route | None:
+        """Løypa 3D-siden skal vise: GPX-løypa i løypemodus, ellers kartløypa
+        når strukturert økt er i Kart/3D-visning."""
+        if self.route_engine and self.route_engine.is_running:
+            return self.route
+        if (self.current_ride_mode() == "workout" and self._workout_view in MAP_VIEWS
+                and self.workout_map_route is not None):
+            return self.workout_map_route
+        return self.route
 
     def _trigger_auto_connect(self):
         asyncio.create_task(self._auto_connect_saved_devices())
@@ -600,11 +984,11 @@ class MainWindow(QWidget):
         self.latest_cadence = None
         self.latest_speed_kmh = None
         self._power_samples.clear()
-        self.power_label.setText("Effekt: --- W")
-        self.cadence_label.setText("Kadence: --- rpm")
+        self.live_tiles.power.set_value(NO_VALUE)
+        self.live_tiles.cadence.set_value(NO_VALUE)
         if not self.hr_belt_connected:
             self.latest_hr = None
-            self.hr_label.setText("Puls: --- bpm")
+            self.live_tiles.hr.set_value(NO_VALUE)
 
     def _expire_stale_data(self):
         now = time.monotonic()
@@ -613,7 +997,7 @@ class MainWindow(QWidget):
                 self._clear_trainer_values()
         if self.latest_hr is not None and now - self._last_hr_at > HR_DATA_TIMEOUT_S:
             self.latest_hr = None
-            self.hr_label.setText("Puls: --- bpm")
+            self.live_tiles.hr.set_value(NO_VALUE)
 
     def _on_trainer_data(self, data: ftms.IndoorBikeData):
         now = time.monotonic()
@@ -624,10 +1008,10 @@ class MainWindow(QWidget):
             while self._power_samples and now - self._power_samples[0][0] > POWER_AVG_WINDOW_S:
                 self._power_samples.popleft()
             avg = sum(w for _, w in self._power_samples) / len(self._power_samples)
-            self.power_label.setText(f"Effekt: {data.instant_power_w} W  (3 s: {avg:.0f})")
+            self.live_tiles.power.set_value(f"{data.instant_power_w}", f"3 s-snitt: {avg:.0f} W")
         if data.instant_cadence_rpm is not None:
             self.latest_cadence = data.instant_cadence_rpm
-            self.cadence_label.setText(f"Kadence: {data.instant_cadence_rpm:.0f} rpm")
+            self.cadence_label.setText(f"{data.instant_cadence_rpm:.0f}")
         if data.instant_speed_kmh is not None:
             self.latest_speed_kmh = data.instant_speed_kmh
         # Puls fra trainer brukes kun hvis eget pulsbelte ikke er tilkoblet -
@@ -635,7 +1019,7 @@ class MainWindow(QWidget):
         if data.heart_rate_bpm is not None and not self.hr_belt_connected:
             self._last_hr_at = now
             self.latest_hr = data.heart_rate_bpm
-            self.hr_label.setText(f"Puls: {data.heart_rate_bpm} bpm")
+            self.hr_label.setText(f"{data.heart_rate_bpm}")
 
     # ---------- Pulsbelte ----------
 
@@ -676,7 +1060,7 @@ class MainWindow(QWidget):
     def _on_hr_data(self, data: hrp.HeartRateData):
         self._last_hr_at = time.monotonic()
         self.latest_hr = data.bpm
-        self.hr_label.setText(f"Puls: {data.bpm} bpm")
+        self.hr_label.setText(f"{data.bpm}")
 
     def _build_settings_dialog(self):
         """Bygger innstillinger-dialogen (trainer, pulsbelte, FTP, Garmin
@@ -823,8 +1207,17 @@ class MainWindow(QWidget):
         trainer_text = self.ble_client.connected_name if self.ble_client and self.ble_client.connected_name else "ikke tilkoblet"
         hr_text = self.hr_client.connected_name if self.hr_belt_connected and self.hr_client and self.hr_client.connected_name else "bruker trainer"
         ftp_text = f"{self.ftp_input.value()} W" if hasattr(self, "ftp_input") else "-"
+        from html import escape
+        trainer_ok = bool(self.ble_client and self.ble_client.connected_name)
+        hr_ok = bool(self.hr_belt_connected and self.hr_client and self.hr_client.connected_name)
+
+        def dot(ok: bool) -> str:
+            return f'<span style="color:{"#43A047" if ok else "#B0BEC5"};">●</span>'
+
         self.settings_summary_label.setText(
-            f"Trainer: {trainer_text}  |  Pulsbelte: {hr_text}  |  FTP: {ftp_text}"
+            f"{dot(trainer_ok)} Trainer: {escape(trainer_text)}<br>"
+            f"{dot(hr_ok)} Puls: {escape(hr_text)}<br>"
+            f"<span style='color:#78909C;'>FTP: {ftp_text}</span>"
         )
 
     # ---------- Bibliotek ----------
@@ -837,7 +1230,7 @@ class MainWindow(QWidget):
             minutes = record.duration_s // 60
             label = f"{record.name} ({minutes} min) [{record.category}]"
             self.library_workout_combo.addItem(label, record.id)
-        self.load_from_library_button.setEnabled(len(records) > 0)
+        self.load_from_library_button.setEnabled(len(records) > 0 and not self._session_busy())
 
     def _on_load_from_library_clicked(self):
         workout_id = self.library_workout_combo.currentData()
@@ -870,7 +1263,13 @@ class MainWindow(QWidget):
 
     def _load_workout_by_id(self, workout_id: int):
         """Laster en økt fra biblioteket inn som gjeldende økt. Brukes både
-        fra bibliotek-nedtrekket direkte og fra treningsplan-dialogen."""
+        fra bibliotek-nedtrekket direkte, «I dag»-siden og treningsplan-dialogen."""
+        if self.stop_button.isEnabled():
+            QMessageBox.warning(
+                self, "Økt pågår",
+                "Avslutt økta som pågår før du laster en ny.",
+            )
+            return
         if self.stop_route_button.isEnabled():
             QMessageBox.warning(
                 self, "Løype pågår",
@@ -900,6 +1299,9 @@ class MainWindow(QWidget):
     def _on_show_plan_clicked(self):
         dialog = PlanDialog(self, on_load_workout=self._load_workout_by_id)
         dialog.exec()
+        # Fullført-markeringer/startdato kan være endret i kalenderen
+        self.today_page.refresh()
+        self._update_busy_state()
 
     def _on_show_history_clicked(self):
         dialog = HistoryDialog(self)
@@ -923,7 +1325,7 @@ class MainWindow(QWidget):
     async def _load_and_show_garmin_workouts(self, email: str, password: str):
         # Hentingen tar noen sekunder - vis det på Verktøy-knappen imens
         self.tools_button.setEnabled(False)
-        self.tools_button.setText("Henter fra Garmin...")
+        self.tools_button.setText("Henter …")
         try:
             workouts = await asyncio.to_thread(garmin_workouts.list_garmin_workouts, email, password)
         except Exception as e:
@@ -932,7 +1334,7 @@ class MainWindow(QWidget):
             return
         finally:
             self.tools_button.setEnabled(True)
-            self.tools_button.setText("Verktøy")
+            self.tools_button.setText("🧰  Verktøy")
 
         dialog = GarminImportDialog(
             self, workouts=workouts,
@@ -980,6 +1382,9 @@ class MainWindow(QWidget):
     # ---------- Workout ----------
 
     def _on_load_workout(self):
+        if self.stop_button.isEnabled():
+            QMessageBox.warning(self, "Økt pågår", "Avslutt økta som pågår før du laster en ny.")
+            return
         if self.stop_route_button.isEnabled():
             QMessageBox.warning(
                 self, "Løype pågår",
@@ -1009,7 +1414,30 @@ class MainWindow(QWidget):
 
     # ---------- GPX-løype ----------
 
+    def _group_blocks_loading(self) -> bool:
+        """Deltakere i en gruppe får løypa fra lederen og kan ikke laste egen."""
+        if not self.group.blocks_route_loading():
+            return False
+        QMessageBox.information(
+            self, "Løypa bestemmes av lederen",
+            "Du er med i en gruppe («Sykle sammen»), og lederen har valgt løypa.\n\n"
+            "Forlat gruppa for å laste en egen løype.",
+        )
+        return True
+
+    def _on_leave_group_clicked(self):
+        if self.group.active and self.stop_route_button.isEnabled():
+            answer = QMessageBox.question(
+                self, "Forlate gruppa?",
+                "Løypa fortsetter i eget tempo når du forlater gruppa. Vil du forlate den?",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.group.leave()
+
     def _on_load_gpx_clicked(self):
+        if self._group_blocks_loading():
+            return
         if self.stop_button.isEnabled():
             QMessageBox.warning(
                 self, "Økt pågår",
@@ -1027,6 +1455,8 @@ class MainWindow(QWidget):
             QMessageBox.warning(self, "Feil ved lasting av GPX", str(e))
 
     def _on_plan_route_clicked(self):
+        if self._group_blocks_loading():
+            return
         if self.stop_button.isEnabled() or self.stop_route_button.isEnabled():
             QMessageBox.warning(
                 self, "Økt pågår",
@@ -1053,13 +1483,17 @@ class MainWindow(QWidget):
             return
         QDesktopServices.openUrl(QUrl(url))
 
-    def _use_route(self, route: Route):
+    def _use_route(self, route: Route, fetch_structures: bool = True):
+        """Setter løypa for «Løyper». fetch_structures=False for løyper fra
+        gruppelederen: høydene er allerede rettet for broer hos lederen."""
         self.route = route
         self._update_route_label()
         self.route_map_widget.set_route(route)
         self._maybe_enable_start_route()
         self._show_route_session()
-        self._fix_route_structures(route)
+        if fetch_structures:
+            self._fix_route_structures(route)
+        self.group.on_route_loaded(route)
 
     def _update_route_label(self, note: str = ""):
         route = self.route
@@ -1074,44 +1508,36 @@ class MainWindow(QWidget):
         ellers en dump ned mot elva på hver bro, som føles som utforbakke."""
         from ui.structure_fetcher import StructureFetcher
         from workout import structures as structs
-        if not hasattr(self, "_structure_fetcher"):
-            self._structure_fetcher = StructureFetcher(self)
+        # Egen henter for kartløypa til strukturert økt: en henter avbryter
+        # sin forrige forespørsel, og de to løypene skal ikke stoppe hverandre.
+        attr = "_structure_fetcher" if route is self.route else "_map_structure_fetcher"
+        if not hasattr(self, attr):
+            setattr(self, attr, StructureFetcher(self))
 
         def done(found):
-            if self.route is not route or not found:
+            if not found or (route is not self.route and route is not self.workout_map_route):
                 return
             fixed = structs.apply_to_route(route, found)
             if not fixed:
                 return
             route.revision += 1
-            logger.info(f"Løype: høyde rettet på {structs.describe(fixed)}")
-            self.route_map_widget.refresh_elevation()
-            self._update_route_label(f" · {structs.describe(fixed)} rettet")
+            logger.info(f"Løype: høyde rettet på {structs.describe(fixed)} ({route.name})")
+            if route is self.route:
+                self.route_map_widget.refresh_elevation()
+                self._update_route_label(f" · {structs.describe(fixed)} rettet")
+                self.group.on_route_loaded(route)  # lederen deler de rettede høydene
+            if route is self.workout_map_route:
+                self.workout_map_widget.refresh_elevation()
 
-        self._structure_fetcher.fetch([(p.lat, p.lon) for p in route.points], done)
+        getattr(self, attr).fetch([(p.lat, p.lon) for p in route.points], done)
 
     def _show_workout_session(self):
-        """Bytter til strukturert-økt-visningen, skjuler GPX-løype-visningen."""
-        self.workout_session_widget.setVisible(True)
-        self.route_session_widget.setVisible(False)
-        self._resize_to_fit_content()
+        """Bytter til «Økter»-siden (strukturert økt)."""
+        self._show_page(self.PAGE_WORKOUT)
 
     def _show_route_session(self):
-        """Bytter til GPX-løype-visningen, skjuler strukturert-økt-visningen."""
-        self.route_session_widget.setVisible(True)
-        self.workout_session_widget.setVisible(False)
-        self._resize_to_fit_content()
-
-    def _resize_to_fit_content(self):
-        """La vinduet krympe/vokse til å passe innholdet som faktisk er
-        synlig nå, i stedet for å beholde en fast størrelse fra forrige
-        seksjon (som ga tomrom rundt den kortere GPX-seksjonen). Kjøres
-        via singleShot(0, ...) slik at Qt rekker å oppdatere layoutet
-        etter synlighetsendringen først."""
-        def _do_resize():
-            self.layout().activate()
-            self.adjustSize()
-        QTimer.singleShot(0, _do_resize)
+        """Bytter til «Løyper»-siden (GPX-løype)."""
+        self._show_page(self.PAGE_ROUTE)
 
     def _on_start_route_clicked(self):
         if not self.ble_client or not self.route:
@@ -1138,12 +1564,16 @@ class MainWindow(QWidget):
             get_speed_kmh=lambda: self._effective_speed_kmh(self._last_known_grade_percent),
             on_tick=self._on_route_tick,
         )
+        # Sykle sammen: Hold følge (følgemål), Start sammen (startposisjon)
+        self.group.prepare_engine(self.route_engine)
         self.route_engine.start()
         self.start_route_button.setEnabled(False)
         self.pause_route_button.setEnabled(True)
         self.stop_route_button.setEnabled(True)
         self.turn_route_button.setEnabled(True)
         self.turn_route_button.setText("↩ Snu")
+        self._show_route_session()
+        self._update_busy_state()
 
         # ERG-bryteren styrer kun strukturerte økter og gjelder ikke
         # GPX-løyper (som alltid bruker simuleringsmodus) - deaktiver den
@@ -1165,13 +1595,22 @@ class MainWindow(QWidget):
             self.route_engine.resume()
             self.pause_route_button.setText("Pause")
 
+    def route_following(self) -> bool:
+        """True når posisjonen styres av gruppelederen (Hold følge)."""
+        tick = self._last_route_tick
+        return bool(self.route_engine and self.route_engine.is_running and tick and tick.following)
+
     def _on_turn_route_clicked(self):
         if not self.route_engine or not self.route_engine.is_running:
             return
+        if self.route_following():
+            return  # lederen bestemmer retningen mens man holder følge
         self.route_engine.turn_around()
         back = self.route_engine.is_reversed
         self.turn_route_button.setText("↪ Snu tilbake" if back else "↩ Snu")
         logger.info("Løype: snudde (%s)", "motsatt vei" if back else "fremover igjen")
+        tick = self._last_route_tick
+        self.group.on_turn(back, tick.distance_m if tick else 0.0)
 
     def _on_route_tick(self, tick: RouteTick):
         self._last_route_tick = tick
@@ -1185,9 +1624,18 @@ class MainWindow(QWidget):
         else:
             self.route_distance_label.setText(f"Distanse: {km_pos:.2f} / {km_total:.2f} km")
         self.route_grade_label.setText(f"Helning: {tick.grade_percent:+.1f} %")
-        self.route_speed_label.setText(f"Fart: {tick.speed_kmh:.1f} km/t")
+        self.live_tiles.speed.set_value(f"{tick.speed_kmh:.1f}")
         self.route_map_widget.update_position(tick.distance_m, reversed_=tick.reversed)
         self._last_known_grade_percent = tick.grade_percent
+        if self.stop_route_button.isEnabled():
+            # Hold følge: lederen bestemmer retningen (og kan ha snudd)
+            self.turn_route_button.setEnabled(not tick.following)
+            self.turn_route_button.setText("↪ Snu tilbake" if tick.reversed else "↩ Snu")
+            self.turn_route_button.setToolTip(
+                "Lederen bestemmer retningen mens du holder følge" if tick.following else
+                "Snu og sykle motsatt vei langs løypa (f.eks. trille ned mellom "
+                "bakkedrag). Trykk igjen for å snu tilbake.")
+        self.group.on_route_tick(tick)
         self._expire_stale_data()
 
         if tick.paused:
@@ -1229,8 +1677,9 @@ class MainWindow(QWidget):
         self.turn_route_button.setText("↩ Snu")
 
         self.erg_checkbox.setEnabled(True)
-        self.erg_checkbox.setToolTip("")
+        self.erg_checkbox.setToolTip("Automatisk motstand: traineren holder måleffekten")
         self._maybe_enable_start()
+        self._update_busy_state()
 
         asyncio.create_task(self._stop_route_and_save())
 
@@ -1260,6 +1709,7 @@ class MainWindow(QWidget):
                 logger.exception("Feil ved lagring av historikk")
         finally:
             self._route_stop_in_progress = False
+            self.group.on_route_stopped()
 
     def _start_recording(self, session_name: str, session_type: str):
         """Starter opptaket med krasjsikker journal, og holder Mac-en våken."""
@@ -1306,6 +1756,10 @@ class MainWindow(QWidget):
         self._power_history.clear()
         self._target_history.clear()
         self._time_history.clear()
+        if self._map_ride is not None:
+            self._map_ride.reset()
+            self.workout_map_widget.update_position(0.0)
+            self._update_workout_map_info(self._map_ride.state())
 
         self.engine = WorkoutEngine(
             ble_client=self.ble_client,
@@ -1327,6 +1781,8 @@ class MainWindow(QWidget):
 
         # Hindre at en GPX-løype startes samtidig med en strukturert økt.
         self.start_route_button.setEnabled(False)
+        self._show_workout_session()
+        self._update_busy_state()
 
     def _on_erg_toggled(self, checked: bool):
         if self.engine:
@@ -1363,14 +1819,19 @@ class MainWindow(QWidget):
     def _on_engine_tick(self, tick: EngineTick):
         self._last_engine_tick = tick
         self._expire_stale_data()
+        target_tile = self.live_tiles.target
         if not tick.trainer_ready:
-            self.target_label.setText("Mål: venter på trainer (koblet fra)")
+            target_tile.set_value(NO_VALUE, "venter på trainer (koblet fra)")
+            target_tile.unit_label.setVisible(True)
         elif tick.hr_target_bpm is not None:
-            self.target_label.setText(f"Mål: {tick.target_power_w} W (puls {tick.hr_target_bpm})")
+            target_tile.set_value(f"{tick.target_power_w}", f"pulsstyrt · mål {tick.hr_target_bpm} bpm")
+            target_tile.unit_label.setVisible(True)
         elif tick.erg_enabled and not tick.free_ride:
-            self.target_label.setText(f"Mål: {tick.target_power_w} W")
+            target_tile.set_value(f"{tick.target_power_w}", "ERG")
+            target_tile.unit_label.setVisible(True)
         else:
-            self.target_label.setText(f"Mål: Fri modus (plan: {tick.target_power_w} W)")
+            target_tile.set_value("Fri", f"fri modus · plan {tick.target_power_w} W")
+            target_tile.unit_label.setVisible(False)
         sign = "+" if tick.power_offset_w >= 0 else ""
         self.power_offset_label.setText(
             f"Justering: {sign}{tick.power_offset_w} W · {tick.intensity_percent} %"
@@ -1412,11 +1873,12 @@ class MainWindow(QWidget):
         self.workout_distance_label.setText(f"Distanse: {tick.distance_m / 1000:.2f} km")
         workout_speed = self._workout_speed_kmh()
         if self.erg_checkbox.isChecked() or self.latest_speed_kmh is None:
-            speed_source = " (beregnet fra watt/vekt)"
+            speed_source = "beregnet fra watt/vekt"
         else:
             speed_source = ""
-        self.workout_speed_label.setText(f"Fart: {workout_speed:.1f} km/t{speed_source}")
+        self.live_tiles.speed.set_value(f"{workout_speed:.1f}", speed_source)
         self.profile_widget.update_cursor(tick.elapsed_s)
+        self._advance_workout_map(tick)
 
         if tick.paused:
             return  # pause: ingen opptak/kurvepunkter mens klokka står
@@ -1453,6 +1915,7 @@ class MainWindow(QWidget):
         self.skip_step_button.setEnabled(False)
 
         self._maybe_enable_start_route()
+        self._update_busy_state()
 
         asyncio.create_task(self._stop_workout_and_save())
 
@@ -1531,6 +1994,7 @@ class MainWindow(QWidget):
 
         self._last_fit_path = dest
         self.upload_garmin_button.setEnabled(True)
+        self._show_saved_banner(dest)
         logger.info(f"Økt lagret automatisk: {dest} ({len(self.recorder.points)} punkter)")
         if safely_stored:
             self.recorder.discard_journal()
@@ -1632,7 +2096,14 @@ class MainWindow(QWidget):
             self._remove_file(path)
         self._last_fit_path = dest
         self.upload_garmin_button.setEnabled(True)
+        self._show_saved_banner(dest)
         self._show_session_saved_box(dest)
+
+    def _show_saved_banner(self, path: str):
+        """Diskret banner øverst etter lagret økt, med Garmin-opplasting."""
+        self.saved_banner_label.setText(f"✓ Økta er lagret: {os.path.basename(path)}")
+        self.saved_banner_label.setToolTip(path)
+        self.saved_banner.setVisible(True)
 
     def _show_session_saved_box(self, path: str, auto_upload: bool = False):
         """Ikke-blokkerende melding etter økta: valg om opplasting til Garmin
@@ -1788,11 +2259,11 @@ class MainWindow(QWidget):
         og ingen modale bokser i det hele tatt mens mobilen styrer."""
         self.upload_garmin_button.setEnabled(False)
         self.upload_garmin_button.setText("Laster opp...")
-        done_text = "Last opp siste økt til Garmin"
+        done_text = "Last opp til Garmin"
         try:
             message = await asyncio.to_thread(garmin_upload.upload_fit_file, email, password, fit_path)
             if quiet:
-                done_text = "Lastet opp til Garmin ✓ (last opp på nytt)"
+                done_text = "Lastet opp ✓ (last opp på nytt)"
                 self.set_remote_notice("Økta er lastet opp til Garmin Connect")
             else:
                 QMessageBox.information(self, "Opplastet", message)
@@ -1812,6 +2283,10 @@ class MainWindow(QWidget):
 
     async def cleanup(self):
         keep_awake.stop()
+        try:
+            await self.group.close()
+        except Exception:
+            logger.exception("Feil ved lukking av gruppe")
         # Lukkes appen midt i en økt blir journalen liggende, og økta
         # tilbys gjenopprettet ved neste oppstart.
         self.recorder.close_journal()

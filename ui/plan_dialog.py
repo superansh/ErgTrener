@@ -34,7 +34,7 @@ from PyQt6.QtWidgets import (
 
 from config.garmin_credentials import load_credentials
 from data import library_db
-from workout import plan_io
+from workout import plan_io, plan_today
 
 logger = logging.getLogger(__name__)
 
@@ -481,14 +481,7 @@ class PlanDialog(QDialog):
     def _default_plan_id(self) -> int:
         """Velger planen som pågår nå (startdato innenfor planperioden),
         ellers den med nyest startdato, ellers den første i lista."""
-        today = date.today()
-        dated = [(p, _parse_date(p.start_date)) for p in self._plans_cache if _parse_date(p.start_date)]
-        for plan, start in dated:
-            if start <= today < start + timedelta(weeks=plan.total_weeks):
-                return plan.id
-        if dated:
-            return max(dated, key=lambda x: x[1])[0].id
-        return self._plans_cache[0].id
+        return plan_today.default_plan_id(self._plans_cache)
 
     def _current_plan(self) -> Optional[library_db.PlanRecord]:
         return next((p for p in self._plans_cache if p.id == self._current_plan_id), None)
@@ -503,12 +496,7 @@ class PlanDialog(QDialog):
         self._render_week()
 
     def _week_for_today(self) -> Optional[int]:
-        start = self._plan_start()
-        plan = self._current_plan()
-        if not start or not plan:
-            return None
-        week = (date.today() - start).days // 7 + 1
-        return max(1, min(plan.total_weeks, week))
+        return plan_today.week_for_date(self._current_plan())
 
     def _on_plan_changed(self, _index):
         plan_id = self.plan_combo.currentData()

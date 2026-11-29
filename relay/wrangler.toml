@@ -1,0 +1,17 @@
+# Relé for «Sykle sammen» i ErgTrener (Cloudflare Worker + Durable Object).
+# Lokal test: npx wrangler dev --port 8787   (krever ikke innlogging)
+name = "ergtrener-gruppe"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# SQLite-baserte Durable Objects er det som virker på gratisplanen
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[observability]
+enabled = false
