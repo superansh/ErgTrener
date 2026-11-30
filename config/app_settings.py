@@ -20,7 +20,9 @@ class AppSettings:
     total_weight_kg: float = DEFAULT_TOTAL_WEIGHT_KG
     sound_enabled: bool = True          # lydsignal før stegbytte
     auto_upload_garmin: bool = False    # last opp til Garmin rett etter lagring
-    map_source: str = "topo"            # kartbakgrunn i løypemodus (ui/tile_map.py)
+    fit_as_garmin_device: bool = False  # .fit-filen utgir seg for å komme fra en Garmin Edge 840
+    fit_serial: int = 0                 # tilfeldig serienummer til .fit-filene (0 = ikke laget ennå)
+    map_source: str = "topo"           # kartbakgrunn i løypemodus (ui/tile_map.py)
     check_updates: bool = True          # se etter ny versjon på GitHub ved oppstart
     skipped_version: str = ""           # "Hopp over denne versjonen"
     workout_view: str = "vanlig"        # visning under strukturert økt: vanlig | kart | 3d

@@ -8,11 +8,15 @@ from datetime import datetime, timezone
 
 from fit_tool.fit_file_builder import FitFileBuilder
 from fit_tool.profile.messages.file_id_message import FileIdMessage
+from fit_tool.profile.messages.device_info_message import DeviceInfoMessage
+from fit_tool.profile.messages.event_message import EventMessage
 from fit_tool.profile.messages.record_message import RecordMessage
 from fit_tool.profile.messages.session_message import SessionMessage
 from fit_tool.profile.messages.activity_message import ActivityMessage
 from fit_tool.profile.messages.lap_message import LapMessage
-from fit_tool.profile.profile_type import FileType, Sport, SubSport, Manufacturer
+from fit_tool.profile.profile_type import (
+    FileType, Sport, SubSport, Manufacturer, GarminProduct, Event, EventType,
+)
 
 from data.recorder import SessionRecorder
 from data.metrics import compute_metrics
@@ -35,11 +39,45 @@ def _split_laps(points) -> list[list]:
     return laps
 
 
+def _find_pauses(points) -> list[tuple[int, int]]:
+    """Indekspar (i-1, i) der veggklokka har gått > 2 s mer enn øktklokka.
+    Appen tar ikke opp punkter under pause, så en pause ser ut som et hull
+    mellom to punkter (veggtid 30 s, økttid 1 s) - eller som punkter der
+    øktklokka står stille."""
+    pauses = []
+    for i in range(1, len(points)):
+        prev, cur = points[i - 1], points[i]
+        if (cur.timestamp - prev.timestamp) - (cur.elapsed_s - prev.elapsed_s) > 2:
+            pauses.append((i - 1, i))
+    return pauses
+
+
+def _lap_kcal(lap_points, next_point) -> int:
+    """Kalorier ≈ arbeid i kJ: effekt · tid over rundas punkter (pauser teller ikke)."""
+    seq = list(lap_points) + ([next_point] if next_point is not None else [])
+    joules = 0.0
+    for a, b in zip(seq, seq[1:]):
+        dt = b.elapsed_s - a.elapsed_s
+        if dt > 0 and a.power_w is not None:
+            joules += max(0, a.power_w) * dt
+    return round(joules / 1000)
+
+
+def _timer_event(event_type, ts_ms: int) -> EventMessage:
+    ev = EventMessage()
+    ev.event = Event.TIMER
+    ev.event_type = event_type
+    ev.timestamp = ts_ms
+    return ev
+
+
 def export_session_to_fit(
     recorder: SessionRecorder,
     output_path: str,
     workout_name: str = "Treningsøkt",
     ftp_watts: int | None = None,
+    as_garmin: bool = False,
+    serial_number: int | None = None,
 ):
     if not recorder.points:
         raise ValueError("Ingen treningsdata å eksportere")
@@ -52,12 +90,44 @@ def export_session_to_fit(
 
     file_id = FileIdMessage()
     file_id.type = FileType.ACTIVITY
-    file_id.manufacturer = Manufacturer.DEVELOPMENT.value
-    file_id.product = 0
+    if as_garmin:
+        manufacturer = Manufacturer.GARMIN.value
+        product = GarminProduct.EDGE_840.value
+    else:
+        manufacturer = Manufacturer.DEVELOPMENT.value
+        product = 0
+    file_id.manufacturer = manufacturer
+    file_id.product = product
+    if as_garmin and serial_number:
+        file_id.serial_number = serial_number
     file_id.time_created = start_ms
     builder.add(file_id)
 
-    for point in points:
+    device_info = DeviceInfoMessage()
+    device_info.timestamp = start_ms
+    device_info.device_index = 0  # 0 = creator
+    device_info.manufacturer = manufacturer
+    device_info.product = product
+    if as_garmin and serial_number:
+        device_info.serial_number = serial_number
+    device_info.software_version = 1.0
+    builder.add(device_info)
+
+    builder.add(_timer_event(EventType.START, start_ms))
+
+    resume_at = {}  # indeks -> (stopp-ms, start-ms)
+    for a, b in _find_pauses(points):
+        # Klokka gikk videre i (økt-)tiden mellom punktene før/etter pausen:
+        # pausen slutter så mye før neste punkt.
+        run_s = max(0.0, points[b].elapsed_s - points[a].elapsed_s)
+        resume_ms = int((points[b].timestamp - run_s) * 1000)
+        stop_ms = int(points[a].timestamp * 1000)
+        resume_at[b] = (stop_ms, max(stop_ms, resume_ms))
+
+    for idx, point in enumerate(points):
+        if idx in resume_at:
+            builder.add(_timer_event(EventType.STOP_ALL, resume_at[idx][0]))
+            builder.add(_timer_event(EventType.START, resume_at[idx][1]))
         record = RecordMessage()
         record.timestamp = int(point.timestamp * 1000)
         if point.power_w is not None:
@@ -76,6 +146,8 @@ def export_session_to_fit(
         if point.altitude_m is not None:
             record.altitude = point.altitude_m
         builder.add(record)
+
+    builder.add(_timer_event(EventType.STOP_ALL, end_ms))
 
     # Øktklokka (elapsed_s) står stille under pause; veggklokka gjør ikke det.
     timer_s = max(1.0, points[-1].elapsed_s)
@@ -111,6 +183,7 @@ def export_session_to_fit(
             lap.avg_cadence = min(254, round(cadence))
         if lap_start.distance_m is not None and lap_end.distance_m is not None:
             lap.total_distance = max(0.0, lap_end.distance_m - lap_start.distance_m)
+        lap.total_calories = _lap_kcal(lap_points, None if is_last else laps[i + 1][0])
         lap.sport = Sport.CYCLING
         builder.add(lap)
 
@@ -135,6 +208,7 @@ def export_session_to_fit(
         session.avg_cadence = min(254, round(recorder.average_cadence))
     if total_distance_m is not None:
         session.total_distance = total_distance_m
+    session.total_calories = round(metrics.work_kj)
     session.total_work = round(metrics.work_kj * 1000)  # joule
     if metrics.normalized_power:
         session.normalized_power = metrics.normalized_power

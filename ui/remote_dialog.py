@@ -3,7 +3,7 @@ import asyncio
 
 import qrcode
 from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget, QSpinBox, QMessageBox,
+    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLayout, QPushButton, QWidget, QSpinBox, QMessageBox,
 )
 from PyQt6.QtGui import QPainter, QColor
 from PyQt6.QtCore import Qt, QSize
@@ -14,7 +14,7 @@ from config import remote_settings
 class QrWidget(QWidget):
     def __init__(self, text: str = "", parent=None):
         super().__init__(parent)
-        self.setMinimumSize(190, 190)
+        self.setFixedSize(210, 210)
         self.set_text(text)
 
     def set_text(self, text: str):
@@ -54,6 +54,9 @@ class RemoteDialog(QDialog):
         self.setWindowTitle("Mobilstyring")
         self.resize(480, 560)
         layout = QVBoxLayout(self)
+        # Vinduet skal aldri bli lavere enn innholdet - ellers presser Qt
+        # QR-koden og adressen oppå hverandre.
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
 
         intro = QLabel(
             "Styr økten fra mobilen på samme wifi: start, pause, stopp, hopp over steg, "
@@ -121,6 +124,18 @@ class RemoteDialog(QDialog):
         layout.addWidget(close_btn)
 
         self._refresh()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fit_height()
+
+    def _fit_height(self):
+        # Tekst med linjebryting regnes ikke med i minstehøyden, så vi
+        # spør layouten hvor høyt alt blir med dagens bredde.
+        need = self.layout().totalHeightForWidth(self.width())
+        if need > self.height():
+            self.setMinimumHeight(need)
+            self.resize(self.width(), need)
 
     def _refresh(self):
         s = remote_settings.load_settings()

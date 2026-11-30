@@ -2,6 +2,10 @@
 
 **Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
 
+### Nytt i 2026.11.29c
+- Nytt valg i Innstillinger: «Registrer økter som Garmin-enhet». Da kan Garmin Connect regne ut treningsbelastning, restitusjon og treningsstatus for øktene. .fit-filene har nå også enhetsinfo, timer-hendelser og kalorier.
+- Rettet: QR-koden i Mobilstyring ble delvis dekket av adressen.
+
 ### Nytt i 2026.11.29b
 - «Sykle sammen»: lag en gruppe (kode på 6 tegn) eller bli med, lederen deler løypa, start sammen med nedtelling.
 - Hold følge: hold lederens posisjon uansett watt; slå av for å kjøre i eget tempo og se de andre som prikker på kart, høydeprofil og i 3D.

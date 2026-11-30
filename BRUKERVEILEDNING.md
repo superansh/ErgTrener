@@ -368,6 +368,12 @@ medisinske råd.
 - Ellers: trykk **Last opp til Garmin** i banneret som vises når økta er lagret.
 - **Verktøy → Importer fra Garmin** henter økter du har laget i Garmin Connect inn i
   biblioteket.
+- Kryss av **Registrer økter som Garmin-enhet (for treningsbelastning og restitusjon)**
+  under **Innstillinger**. Garmin regner bare ut treningsbelastning, restitusjonstid og
+  treningsstatus for økter fra Garmin-enheter. Med dette valget sier .fit-filen at den
+  kommer fra en Garmin Edge 840. Det krever puls i økta. Ikke sykle med klokka i
+  aktivitetsmodus samtidig, ellers telles økta to ganger. Dette er en omvei mange bruker,
+  og ikke offisielt støttet av Garmin. Økta vises i Garmin Connect med «Edge 840» som enhet.
 
 Passordet lagres bare på denne maskinen, i klartekst. Garmin-koblingen bruker et
 uoffisielt bibliotek, så den kan slutte å virke hvis Garmin endrer noe.

@@ -60,6 +60,9 @@ den gamle mappen før du starter.
 
 NYTT I DENNE VERSJONEN (siden 6. november)
 ------------------------------------------
+* NYTT: Valget «Registrer økter som Garmin-enhet» i Innstillinger. Da regner
+  Garmin Connect ut treningseffekt, treningsbelastning og restitusjonstid for
+  øktene. Krever puls i økta og Physio TrueUp på klokka.
 * NYTT: Sykle sammen over internett. Lag en gruppe og del koden, eller bli med
   med en kode. Med «Hold følge» holder dere følge uansett watt; slå det av for
   å kjøre i eget tempo og se de andre som prikker på kartet.

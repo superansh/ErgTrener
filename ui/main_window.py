@@ -5,6 +5,7 @@ sanntidsgraf over effekt (mål vs. faktisk), kadence og puls.
 import asyncio
 import logging
 import os
+import secrets
 import shutil
 import sys
 import tempfile
@@ -1151,6 +1152,18 @@ class MainWindow(QWidget):
             lambda on: app_settings.save_option("auto_upload_garmin", bool(on))
         )
         dlg_layout.addWidget(self.auto_upload_checkbox)
+        self.fit_garmin_checkbox = QCheckBox("Registrer økter som Garmin-enhet (for treningsbelastning og restitusjon)")
+        self.fit_garmin_checkbox.setToolTip(
+            "Garmin regner bare ut treningsbelastning, restitusjonstid og treningsstatus "
+            "for økter fra Garmin-enheter. Med dette valget sier .fit-filen at den kommer "
+            "fra en Garmin Edge 840. Krever puls i økta. Ikke sykle med klokka i "
+            "aktivitetsmodus samtidig, ellers telles økta to ganger."
+        )
+        self.fit_garmin_checkbox.setChecked(options.fit_as_garmin_device)
+        self.fit_garmin_checkbox.toggled.connect(
+            lambda on: app_settings.save_option("fit_as_garmin_device", bool(on))
+        )
+        dlg_layout.addWidget(self.fit_garmin_checkbox)
 
         # --- Garmin Connect ---
         garmin_row = QHBoxLayout()
@@ -1951,6 +1964,12 @@ class MainWindow(QWidget):
         filen i systemets midlertidige mappe og trygt_lagret er False."""
         stamp = time.strftime("%Y-%m-%d_%H%M", time.localtime(when))
         filename = f"{stamp}_{_safe_filename(session_name)}.fit"
+        opts = app_settings.load_settings()
+        as_garmin = bool(opts.fit_as_garmin_device)
+        serial = opts.fit_serial or None
+        if as_garmin and not serial:
+            serial = secrets.randbelow(2**31 - 1) + 1
+            app_settings.save_option("fit_serial", serial)
         try:
             fit_dir = os.path.join(app_paths.get_data_dir(), "fit_filer")
             os.makedirs(fit_dir, exist_ok=True)
@@ -1959,13 +1978,15 @@ class MainWindow(QWidget):
                 dest = os.path.join(fit_dir, f"{stamp}{time.strftime('%S')}_{_safe_filename(session_name)}.fit")
             # Skriv til midlertidig navn og bytt, så det aldri ligger en halv fil der
             tmp = dest + ".tmp"
-            export_session_to_fit(recorder, tmp, workout_name=session_name, ftp_watts=ftp_watts)
+            export_session_to_fit(recorder, tmp, workout_name=session_name, ftp_watts=ftp_watts,
+                                    as_garmin=as_garmin, serial_number=serial)
             os.replace(tmp, dest)
             return dest, True
         except OSError as e:
             logger.warning(f"Kunne ikke lagre .fit i datamappen ({e}) - bruker midlertidig mappe")
         dest = os.path.join(tempfile.gettempdir(), f"ergtrener_{filename}")
-        export_session_to_fit(recorder, dest, workout_name=session_name, ftp_watts=ftp_watts)
+        export_session_to_fit(recorder, dest, workout_name=session_name, ftp_watts=ftp_watts,
+                              as_garmin=as_garmin, serial_number=serial)
         return dest, False
 
     def _save_recorded_session_to_fit(self, session_name: str):
