@@ -61,6 +61,8 @@ class RemoteController:
             "ftp": w.ftp_input.value(),
             "notice": w.remote_notice(),
             "group": self._group_state(),
+            # «Hvordan var økta?» etter at økta er stoppet og lagret
+            "feedback": self._feedback_state() if mode == "idle" else None,
         }
 
         tick = w._last_engine_tick
@@ -98,6 +100,13 @@ class RemoteController:
                 "elevation_m": round(rtick.elevation_m),
             })
         return data
+
+    def _feedback_state(self):
+        getter = getattr(self.w, "remote_feedback", None)
+        try:
+            return getter() if getter else None
+        except Exception:
+            return None
 
     # ---------- Sykle sammen ----------
 
@@ -275,6 +284,8 @@ class RemoteController:
                 return _ok("Hold følge " + ("på" if g.hold else "av"))
             if cmd == "load":
                 return self._load(int(params.get("workout_id")))
+            if cmd == "rpe":
+                return self._rpe(int(params.get("value")))
         except (TypeError, ValueError):
             return _err("Ugyldig forespørsel")
         return _err(f"Ukjent kommando: {cmd}")
@@ -315,3 +326,16 @@ class RemoteController:
         if not w.workout:
             return _err("Kunne ikke laste økten")
         return _ok(f"Lastet: {w.workout.name}")
+
+    def _rpe(self, value: int) -> dict:
+        """Opplevd anstrengelse (1-10) på sist lagrede økt."""
+        if not 1 <= value <= 10:
+            return _err("Velg et tall fra 1 til 10")
+        if self._engine_running() or self._route_running():
+            return _err("Stopp økta først")
+        setter = getattr(self.w, "set_session_rpe", None)
+        if setter is None or not self.w.remote_feedback():
+            return _err("Ingen nylig lagret økt")
+        if not setter(value, from_remote=True):
+            return _err("Kunne ikke lagre")
+        return _ok(f"Anstrengelse {value} lagret")

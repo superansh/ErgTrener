@@ -277,6 +277,15 @@ QFrame#savedBanner {
 }
 QFrame#savedBanner QLabel { background: transparent; color: #2E7D32; }
 QPushButton#bannerClose { border: none; background: transparent; padding: 4px 8px; color: #66BB6A; }
+QLabel#bannerCompare { color: #37474F; font-size: 13px; }
+QLabel#bannerHint { color: #558B2F; font-size: 12px; }
+QPushButton#rpeButton {
+    padding: 0px; min-width: 28px; min-height: 24px; border-radius: 5px;
+    background-color: #FFFFFF; color: #37474F; border: 1px solid #A5D6A7; font-weight: 600;
+}
+QPushButton#rpeButton:hover { background-color: #F1F8E9; }
+QPushButton#rpeButton:checked { background-color: #43A047; color: #FFFFFF; border-color: #43A047; }
+QFrame#savedBanner QLineEdit { background-color: #FFFFFF; border: 1px solid #A5D6A7; border-radius: 5px; padding: 3px 6px; }
 
 QToolTip {
     background-color: #263238;

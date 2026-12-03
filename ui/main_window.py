@@ -9,6 +9,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from collections import deque
 from datetime import datetime, timezone
@@ -36,7 +37,8 @@ from workout.engine import WorkoutEngine, EngineTick
 from workout.gpx_parser import parse_gpx_file, Route
 from workout.route_engine import RouteEngine, RouteTick
 from data.recorder import SessionRecorder, find_journals, load_journal
-from data.metrics import compute_metrics
+from data.metrics import compute_metrics, zone_times
+from data import session_compare
 from config import keep_awake
 from data.fit_export import export_session_to_fit
 from ui.workout_profile import WorkoutProfileWidget
@@ -120,6 +122,13 @@ class MainWindow(QWidget):
         self._last_engine_tick: EngineTick | None = None
         self._last_route_tick: RouteTick | None = None
         self._remote_notice: tuple[str, float] | None = None
+        # Siste lagrede historikkrad (for RPE/notat fra banneret og mobilen)
+        self._feedback_session_id: int | None = None
+        self._feedback_since = 0.0
+        self._obsidian_timer = QTimer(self)
+        self._obsidian_timer.setSingleShot(True)
+        self._obsidian_timer.setInterval(1500)
+        self._obsidian_timer.timeout.connect(self._run_obsidian_export)
 
         self._build_ui()
 
@@ -176,8 +185,10 @@ class MainWindow(QWidget):
         # --- Banner etter lagret økt (med Garmin-opplasting) ---
         self.saved_banner = QFrame()
         self.saved_banner.setObjectName("savedBanner")
-        banner_row = QHBoxLayout(self.saved_banner)
-        banner_row.setContentsMargins(12, 6, 6, 6)
+        banner_box = QVBoxLayout(self.saved_banner)
+        banner_box.setContentsMargins(12, 6, 6, 8)
+        banner_box.setSpacing(4)
+        banner_row = QHBoxLayout()
         self.saved_banner_label = QLabel("")
         self.saved_banner_label.setObjectName("bannerText")
         banner_row.addWidget(self.saved_banner_label, stretch=1)
@@ -190,6 +201,16 @@ class MainWindow(QWidget):
         banner_close.setToolTip("Skjul")
         banner_close.clicked.connect(lambda: self.saved_banner.setVisible(False))
         banner_row.addWidget(banner_close)
+        banner_box.addLayout(banner_row)
+        # Sammenligning med forrige gang samme økt ble kjørt
+        self.compare_label = QLabel("")
+        self.compare_label.setObjectName("bannerCompare")
+        self.compare_label.setVisible(False)
+        banner_box.addWidget(self.compare_label)
+        # Opplevd anstrengelse (RPE) + notat - kan hoppes over
+        self.feedback_row = self._build_feedback_row()
+        self.feedback_row.setVisible(False)
+        banner_box.addWidget(self.feedback_row)
         self.saved_banner.setVisible(False)
         content_layout.addWidget(self.saved_banner)
 
@@ -930,6 +951,7 @@ class MainWindow(QWidget):
             ("Mac" if sys.platform == "darwin" else "Mobil og data", [
                 ("Mobilstyring…", self._on_remote_settings_clicked),
                 ("Datamappe og synkronisering…", self._on_datadir_clicked),
+                ("Eksport til Obsidian/Claude…", self._on_obsidian_clicked),
                 ("Se etter ny versjon", lambda: self.update_notifier.check_now()),
                 ("Brukerveiledning", self._on_help_clicked),
             ]),
@@ -950,6 +972,10 @@ class MainWindow(QWidget):
     def _on_datadir_clicked(self):
         from ui.datadir_dialog import DataDirDialog
         DataDirDialog(self).exec()
+
+    def _on_obsidian_clicked(self):
+        from ui.obsidian_dialog import ObsidianDialog
+        ObsidianDialog(self).exec()
 
     def _workout_speed_kmh(self) -> float:
         """Fart for strukturerte økter. I ERG-modus er rullas egen fart
@@ -1896,15 +1922,29 @@ class MainWindow(QWidget):
         if tick.paused:
             return  # pause: ingen opptak/kurvepunkter mens klokka står
 
+        # I Kart/3D-visning lagres posisjon og høyde fra kartløypa, så økta
+        # blir en virtuell tur med kart i Garmin/Strava (som fra Zwift).
+        # Distanse og fart tas da også fra kartet, så de stemmer med sporet.
+        lat = lon = altitude = None
+        distance_m, speed_kmh = tick.distance_m, workout_speed
+        map_state = self.workout_map_position()
+        if map_state is not None and self.workout_map_route is not None:
+            lat, lon = self.workout_map_route.position_at_distance(map_state.distance_m)
+            altitude = map_state.elevation_m
+            distance_m, speed_kmh = map_state.ridden_m, map_state.speed_kmh
+
         self.recorder.record(
             elapsed_s=tick.elapsed_s,
             power_w=self.latest_power,
             target_power_w=tick.target_power_w,
             cadence_rpm=self.latest_cadence,
             heart_rate_bpm=self.latest_hr,
-            distance_m=tick.distance_m,
-            speed_kmh=workout_speed,
+            distance_m=distance_m,
+            speed_kmh=speed_kmh,
             segment_index=tick.segment_index,
+            lat=lat,
+            lon=lon,
+            altitude_m=altitude,
         )
 
         self._time_history.append(tick.elapsed_s)
@@ -2090,7 +2130,8 @@ class MainWindow(QWidget):
         try:
             dest, safely_stored = self._write_fit(recorder, name, ftp, when=started)
             metrics = compute_metrics(recorder.points, ftp)
-            library_db.add_session_history(
+            zones = zone_times(recorder.points, ftp)
+            history_id = library_db.add_session_history(
                 session_name=name,
                 session_type=str(meta.get("type") or "strukturert"),
                 duration_s=int(recorder.points[-1].elapsed_s),
@@ -2107,6 +2148,9 @@ class MainWindow(QWidget):
                 tss=metrics.tss,
                 work_kj=metrics.work_kj,
                 timestamp=datetime.fromtimestamp(started, tz=timezone.utc).isoformat(),
+                zone_low_s=zones.low_s if zones else None,
+                zone_mod_s=zones.mod_s if zones else None,
+                zone_high_s=zones.high_s if zones else None,
             )
         except Exception as e:
             logger.exception("Gjenoppretting av opptak feilet")
@@ -2118,13 +2162,154 @@ class MainWindow(QWidget):
         self._last_fit_path = dest
         self.upload_garmin_button.setEnabled(True)
         self._show_saved_banner(dest)
+        self._on_history_recorded(history_id)
         self._show_session_saved_box(dest)
 
     def _show_saved_banner(self, path: str):
-        """Diskret banner øverst etter lagret økt, med Garmin-opplasting."""
+        """Diskret banner øverst etter lagret økt, med Garmin-opplasting.
+        Sammenligning og «Hvordan var økta?» vises når historikkraden er
+        lagret (_on_history_recorded)."""
         self.saved_banner_label.setText(f"✓ Økta er lagret: {os.path.basename(path)}")
         self.saved_banner_label.setToolTip(path)
+        self.compare_label.setVisible(False)
+        self.feedback_row.setVisible(False)
         self.saved_banner.setVisible(True)
+
+    # ---------- Etter økta: sammenligning, RPE/notat, eksport ----------
+
+    RPE_TOOLTIP = ("Opplevd anstrengelse (RPE):\n"
+                   "1–2  svært lett\n3–4  lett\n5–6  moderat\n7–8  hardt\n9–10  maks")
+
+    def _build_feedback_row(self) -> QWidget:
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 2, 0, 0)
+        layout.setSpacing(4)
+        title = QLabel("Hvordan var økta?")
+        title.setToolTip(self.RPE_TOOLTIP)
+        layout.addWidget(title)
+        self.rpe_group = QButtonGroup(row)
+        self.rpe_group.setExclusive(True)
+        for value in range(1, 11):
+            btn = QPushButton(str(value))
+            btn.setObjectName("rpeButton")
+            btn.setCheckable(True)
+            btn.setFixedSize(30, 26)
+            btn.setToolTip(self.RPE_TOOLTIP)
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.rpe_group.addButton(btn, value)
+            layout.addWidget(btn)
+        self.rpe_group.idClicked.connect(self._on_rpe_clicked)
+        layout.addSpacing(8)
+        self.feedback_note = QLineEdit()
+        self.feedback_note.setPlaceholderText("Kort notat (valgfritt)")
+        self.feedback_note.setMaxLength(300)
+        self.feedback_note.returnPressed.connect(self._on_feedback_save)
+        layout.addWidget(self.feedback_note, stretch=1)
+        self.feedback_save = QPushButton("Lagre")
+        self.feedback_save.clicked.connect(self._on_feedback_save)
+        layout.addWidget(self.feedback_save)
+        self.feedback_status = QLabel("")
+        self.feedback_status.setObjectName("bannerHint")
+        layout.addWidget(self.feedback_status)
+        return row
+
+    def _on_history_recorded(self, history_id: int | None):
+        """Kalles når en økt er lagret i historikken: viser forrige-gang-
+        linja og RPE/notat i banneret, og oppdaterer Obsidian-eksporten.
+        Feil her skal aldri påvirke selve lagringen."""
+        if not history_id:
+            return
+        self._feedback_session_id = history_id
+        self._feedback_since = time.monotonic()
+        try:
+            current = library_db.get_session_history(history_id)
+            text = ""
+            if current is not None:
+                previous = session_compare.find_previous_same(library_db.list_session_history(), current)
+                text = session_compare.comparison_text(previous, current)
+            self.compare_label.setText(text)
+            self.compare_label.setVisible(bool(text))
+            self.rpe_group.setExclusive(False)
+            for btn in self.rpe_group.buttons():
+                btn.setChecked(False)
+            self.rpe_group.setExclusive(True)
+            self.feedback_note.clear()
+            self.feedback_status.setText("")
+            self.feedback_row.setVisible(True)
+        except Exception:
+            logger.exception("Kunne ikke vise sammenligning/RPE i banneret")
+        self._schedule_obsidian_export()
+
+    def _on_rpe_clicked(self, value: int):
+        """RPE lagres med en gang (ett trykk fra sykkelen holder)."""
+        self.set_session_rpe(value)
+
+    def set_session_rpe(self, value: int, from_remote: bool = False) -> bool:
+        """Lagrer RPE (1-10) på sist lagrede økt. Brukes av banneret og
+        mobilen (kommandoen «rpe»)."""
+        if not self._feedback_session_id or not 1 <= int(value) <= 10:
+            return False
+        try:
+            library_db.set_session_feedback(self._feedback_session_id, rpe=int(value))
+        except Exception:
+            logger.exception("Kunne ikke lagre RPE")
+            self.feedback_status.setText("Kunne ikke lagre")
+            return False
+        btn = self.rpe_group.button(int(value))
+        if btn is not None and not btn.isChecked():
+            btn.setChecked(True)
+        self.feedback_status.setText(f"Anstrengelse {value} lagret" + (" (fra mobilen)" if from_remote else ""))
+        self._schedule_obsidian_export()
+        return True
+
+    def _on_feedback_save(self):
+        if not self._feedback_session_id:
+            return
+        rpe = self.rpe_group.checkedId()
+        values = {"note": self.feedback_note.text()}
+        if 1 <= rpe <= 10:
+            values["rpe"] = rpe   # uten valgt tall beholdes en RPE satt andre steder
+        try:
+            library_db.set_session_feedback(self._feedback_session_id, **values)
+        except Exception:
+            logger.exception("Kunne ikke lagre RPE/notat")
+            self.feedback_status.setText("Kunne ikke lagre")
+            return
+        self.feedback_status.setText("Lagret ✓")
+        self._schedule_obsidian_export()
+
+    def remote_feedback(self) -> dict | None:
+        """RPE-spørsmålet på mobilen: vises i 30 min etter at økta er lagret."""
+        if not self._feedback_session_id or time.monotonic() - self._feedback_since > 1800:
+            return None
+        try:
+            record = library_db.get_session_history(self._feedback_session_id)
+        except Exception:
+            return None
+        if record is None:
+            return None
+        return {"session_id": record.id, "name": record.session_name, "rpe": record.rpe}
+
+    def _schedule_obsidian_export(self):
+        """Auto-oppdatering av Obsidian-eksporten (samles opp i 1,5 s, så
+        flere raske endringer gir én skriving)."""
+        try:
+            opts = app_settings.load_settings()
+        except Exception:
+            return
+        if opts.obsidian_dir and opts.obsidian_auto:
+            self._obsidian_timer.start()
+
+    def _run_obsidian_export(self):
+        """Kjører eksporten i en bakgrunnstråd. Feil logges bare."""
+        def work():
+            try:
+                from data import obsidian_export
+                obsidian_export.export_from_app(backfill=False)
+            except Exception:
+                logger.exception("Automatisk Obsidian-eksport feilet (økta er lagret som vanlig)")
+        threading.Thread(target=work, name="obsidian-eksport", daemon=True).start()
 
     def _show_session_saved_box(self, path: str, auto_upload: bool = False):
         """Ikke-blokkerende melding etter økta: valg om opplasting til Garmin
@@ -2187,11 +2372,16 @@ class MainWindow(QWidget):
                 is_ftp_test = computed_ftp is not None
 
         metrics = compute_metrics(self.recorder.points, ftp_at_time)
+        try:
+            zones = zone_times(self.recorder.points, ftp_at_time)
+        except Exception:
+            logger.exception("Kunne ikke regne ut sonetider")
+            zones = None
         if metrics.normalized_power:
             tss_text = f", TSS {metrics.tss:.0f}, IF {metrics.intensity_factor:.2f}" if metrics.tss is not None else ""
             logger.info(f"Belastning: NP {metrics.normalized_power} W{tss_text}, {metrics.work_kj:.0f} kJ")
 
-        library_db.add_session_history(
+        history_id = library_db.add_session_history(
             session_name=session_name,
             session_type=session_type,
             duration_s=duration_s,
@@ -2207,7 +2397,11 @@ class MainWindow(QWidget):
             intensity_factor=metrics.intensity_factor,
             tss=metrics.tss,
             work_kj=metrics.work_kj,
+            zone_low_s=zones.low_s if zones else None,
+            zone_mod_s=zones.mod_s if zones else None,
+            zone_high_s=zones.high_s if zones else None,
         )
+        self._on_history_recorded(history_id)
 
         if is_ftp_test and computed_ftp and self._remote_active():
             self.set_remote_notice(

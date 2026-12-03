@@ -107,6 +107,16 @@ eksempel «(3 s: 212)». «---» betyr ingen data.
 Når en økt er lagret, kommer et banner øverst: «✓ Økta er lagret: …» med knappen
 **Last opp til Garmin**. Trykk **✕** for å skjule banneret.
 
+Har du kjørt samme økt før, viser banneret også en sammenligning, for eksempel
+«Forrige gang (12.11): 238 W snitt · 148 bpm → i dag 245 W · 145 bpm».
+
+Under står **Hvordan var økta?** med knappene 1–10 (opplevd anstrengelse, RPE:
+1–2 svært lett, 3–4 lett, 5–6 moderat, 7–8 hardt, 9–10 maks). Ett trykk på et tall
+lagrer med en gang. Du kan også skrive et kort notat og trykke **Lagre**. Fra
+mobilen kan du gi RPE i 30 minutter etter økta ([kap. 6](#6-mobilen-som-fjernkontroll)).
+Vil du endre senere, gjør du det i **Fremgang** (dobbeltklikk på økta eller
+**Anstrengelse og notat …**).
+
 ### Låste knapper
 
 Mens en økt eller løype pågår, er knappene som laster en ny økt eller løype låst,
@@ -257,6 +267,9 @@ spør (tillat på **Private nettverk**).
 justere watt (−5, −1, +1, +5) og slå ERG av og på. Når ingen økt går, kan du laste
 neste planøkt eller en økt fra biblioteket. Skjermen holdes våken.
 
+Etter at en økt er lagret, kan du gi **anstrengelse (RPE) 1–10** fra telefonen i
+30 minutter.
+
 Mens telefonen er koblet til, vises meldinger (som «Økt lagret») på telefonen i
 stedet for som vinduer på datamaskinen.
 
@@ -344,7 +357,9 @@ blir liggende i biblioteket.
 
 - FTP over tid (røde punkter er FTP-tester).
 - Belastning per uke (TSS og timer) de siste 6 ukene.
-- Alle fullførte økter med snitt- og maks-watt, NP, IF, TSS og puls.
+- Alle fullførte økter med snitt- og maks-watt, NP, IF, TSS og puls, samt
+  anstrengelse (RPE) og notat. Dobbeltklikk på en økt, eller velg
+  **Anstrengelse og notat …**, for å endre dem.
 
 **Restitusjon** (i sidemenyen) åpner en dialog som henter HRV, søvn, hvilepuls, Body Battery og stress fra Garmin:
 
@@ -396,6 +411,10 @@ uoffisielt bibliotek, så den kan slutte å virke hvis Garmin endrer noe.
 - **Last inn enkelt .zwo-fil:** kjør én fil uten å legge den i biblioteket.
 - **Eksporter valgt økt:** lagre økta som er valgt på **Økter** som .zwo.
 
+**Eksport**
+
+- **Eksport til Obsidian/Claude…:** se [Eksport til Obsidian/Claude](#eksport-til-obsidianclaude) under.
+
 **Løype**
 
 - **Lag løype på kart**, **Last inn GPX-løype** og **Vis løypa i 3D (nettleser)**:
@@ -407,6 +426,36 @@ uoffisielt bibliotek, så den kan slutte å virke hvis Garmin endrer noe.
 - **Datamappe og synkronisering…:** se [kap. 12](#12-lagring-sikkerhetskopi-og-deling).
 - **Se etter ny versjon:** se [kap. 13](#13-nye-versjoner).
 - **Brukerveiledning:** åpner denne siden.
+
+### Eksport til Obsidian/Claude
+
+Her kan ErgTrener holde en mappe med oppdaterte treningstall som Claude, ChatGPT
+eller en annen KI-assistent kan lese, slik at den fungerer som treningsassistent.
+
+1. **Verktøy → Eksport til Obsidian/Claude…**
+2. Trykk **Velg mappe …** og velg for eksempel Obsidian-hvelvet ditt.
+3. Trykk **Eksporter nå**. **Vis i Finder** åpner mappa.
+
+ErgTrener skriver bare i undermappa **ErgTrener/**:
+
+- `Månedsoversikt.md`
+- `Økter/ÅÅÅÅ-MM.md` (alle økter i måneden)
+- `ErgTrener-fakta.md` (FTP, vekt, aktiv plan m.m.)
+- `Restitusjon.md` (bare hvis du har slått på restitusjonsdata)
+
+Med **Oppdater automatisk etter hver økt** (på som standard i dialogen) holdes
+filene oppdatert uten at du gjør noe. ErgTrener-filene overskrives ved hver
+oppdatering, så skriv egne notater i andre filer. Egne filer du har lagt i mappa,
+overskrives eller slettes aldri. **Eksporter nå** regner også ut sonetider for
+eldre økter fra .fit-filene (kan ta litt tid første gang).
+
+**Soner og hardøkter:** lav sone er under 75 % av FTP, moderat 75–100 % og høy
+over 100 %. En økt regnes som hard hvis IF er minst 0,85 eller du har minst
+8 minutter i høy sone.
+
+**Personvern:** filene ligger lokalt på maskinen din, men det Claude leser sendes
+til Anthropic. Restitusjonsdata (HRV, søvn, hvilepuls) er bare med hvis du krysser
+av for **Ta med restitusjonsdata fra Garmin**. Slår du det av, fjernes fila igjen.
 
 ---
 

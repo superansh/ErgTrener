@@ -116,6 +116,13 @@ _HISTORY_EXTRA_COLUMNS = {
     "intensity_factor": "REAL",       # IF = NP / FTP
     "tss": "REAL",                    # treningsbelastning
     "work_kj": "REAL",
+    # Tid i intensitetssoner (sekunder, tremodell rel. FTP - se data/metrics.py).
+    # NULL = ikke regnet ut (ingen effektdata, eller eldre økt ikke etterfylt).
+    "zone_low_s": "INTEGER",
+    "zone_mod_s": "INTEGER",
+    "zone_high_s": "INTEGER",
+    "rpe": "INTEGER",                 # opplevd anstrengelse 1-10, NULL = ikke satt
+    "note": "TEXT",                   # kort notat om økta
 }
 _PLAN_EXTRA_COLUMNS = {
     "start_date": "TEXT",  # ISO-dato for mandag i uke 1, valgfri
@@ -489,6 +496,15 @@ class SessionHistoryRecord:
     intensity_factor: Optional[float] = None
     tss: Optional[float] = None
     work_kj: Optional[float] = None
+    zone_low_s: Optional[int] = None
+    zone_mod_s: Optional[int] = None
+    zone_high_s: Optional[int] = None
+    rpe: Optional[int] = None
+    note: Optional[str] = None
+
+    @property
+    def has_zones(self) -> bool:
+        return None not in (self.zone_low_s, self.zone_mod_s, self.zone_high_s)
 
 
 def add_session_history(
@@ -508,6 +524,9 @@ def add_session_history(
     tss: Optional[float] = None,
     work_kj: Optional[float] = None,
     timestamp: Optional[str] = None,
+    zone_low_s: Optional[int] = None,
+    zone_mod_s: Optional[int] = None,
+    zone_high_s: Optional[int] = None,
 ) -> int:
     conn = _get_connection()
     try:
@@ -517,8 +536,9 @@ def add_session_history(
                 timestamp, session_name, session_type, duration_s, avg_power_w,
                 max_power_w, avg_heart_rate, avg_cadence, ftp_at_time,
                 is_ftp_test, computed_ftp, fit_file_path,
-                normalized_power_w, intensity_factor, tss, work_kj
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                normalized_power_w, intensity_factor, tss, work_kj,
+                zone_low_s, zone_mod_s, zone_high_s
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 timestamp or datetime.now(timezone.utc).isoformat(),
@@ -526,6 +546,7 @@ def add_session_history(
                 max_power_w, avg_heart_rate, avg_cadence, ftp_at_time,
                 1 if is_ftp_test else 0, computed_ftp, fit_file_path,
                 normalized_power_w, intensity_factor, tss, work_kj,
+                zone_low_s, zone_mod_s, zone_high_s,
             ),
         )
         conn.commit()
@@ -534,26 +555,89 @@ def add_session_history(
         conn.close()
 
 
+_HISTORY_COLUMNS = (
+    "id, timestamp, session_name, session_type, duration_s, avg_power_w, max_power_w, "
+    "avg_heart_rate, avg_cadence, ftp_at_time, is_ftp_test, computed_ftp, fit_file_path, "
+    "normalized_power_w, intensity_factor, tss, work_kj, zone_low_s, zone_mod_s, zone_high_s, rpe, note"
+)
+
+
+def _history_record(row) -> SessionHistoryRecord:
+    return SessionHistoryRecord(
+        id=row[0], timestamp=row[1], session_name=row[2], session_type=row[3],
+        duration_s=row[4], avg_power_w=row[5] or 0.0, max_power_w=row[6] or 0,
+        avg_heart_rate=row[7] or 0.0, avg_cadence=row[8] or 0.0,
+        ftp_at_time=row[9], is_ftp_test=bool(row[10]), computed_ftp=row[11],
+        fit_file_path=row[12] or "",
+        normalized_power_w=row[13], intensity_factor=row[14], tss=row[15], work_kj=row[16],
+        zone_low_s=row[17], zone_mod_s=row[18], zone_high_s=row[19], rpe=row[20], note=row[21],
+    )
+
+
 def list_session_history(limit: Optional[int] = None) -> list[SessionHistoryRecord]:
     conn = _get_connection()
     try:
-        query = "SELECT id, timestamp, session_name, session_type, duration_s, avg_power_w, max_power_w, avg_heart_rate, avg_cadence, ftp_at_time, is_ftp_test, computed_ftp, fit_file_path, normalized_power_w, intensity_factor, tss, work_kj FROM session_history ORDER BY timestamp"
+        query = f"SELECT {_HISTORY_COLUMNS} FROM session_history ORDER BY timestamp"
         if limit:
             query += f" DESC LIMIT {int(limit)}"
         rows = conn.execute(query).fetchall()
-        records = [
-            SessionHistoryRecord(
-                id=row[0], timestamp=row[1], session_name=row[2], session_type=row[3],
-                duration_s=row[4], avg_power_w=row[5] or 0.0, max_power_w=row[6] or 0,
-                avg_heart_rate=row[7] or 0.0, avg_cadence=row[8] or 0.0,
-                ftp_at_time=row[9], is_ftp_test=bool(row[10]), computed_ftp=row[11],
-                fit_file_path=row[12] or "",
-                normalized_power_w=row[13], intensity_factor=row[14], tss=row[15], work_kj=row[16],
-            )
-            for row in rows
-        ]
+        records = [_history_record(row) for row in rows]
         if limit:
             records.reverse()  # var DESC for a fa siste N, snu tilbake til kronologisk
         return records
+    finally:
+        conn.close()
+
+
+def get_session_history(session_id: int) -> Optional[SessionHistoryRecord]:
+    conn = _get_connection()
+    try:
+        row = conn.execute(
+            f"SELECT {_HISTORY_COLUMNS} FROM session_history WHERE id = ?", (session_id,)
+        ).fetchone()
+        return _history_record(row) if row else None
+    finally:
+        conn.close()
+
+
+_UNCHANGED = object()
+
+
+def set_session_feedback(session_id: int, rpe=_UNCHANGED, note=_UNCHANGED) -> None:
+    """Setter opplevd anstrengelse (RPE 1-10 eller None) og/eller notat på
+    en økt. Felt som ikke oppgis, beholdes som de er."""
+    sets, params = [], []
+    if rpe is not _UNCHANGED:
+        if rpe is not None:
+            rpe = int(rpe)
+            if not 1 <= rpe <= 10:
+                raise ValueError("RPE må være mellom 1 og 10")
+        sets.append("rpe = ?")
+        params.append(rpe)
+    if note is not _UNCHANGED:
+        note = (note or "").strip() or None
+        sets.append("note = ?")
+        params.append(note)
+    if not sets:
+        return
+    conn = _get_connection()
+    try:
+        conn.execute(f"UPDATE session_history SET {', '.join(sets)} WHERE id = ?", (*params, session_id))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def set_session_zones(session_id: int, low_s: int, mod_s: int, high_s: int) -> None:
+    """Lagrer etterfylte sonetider. Overskriver bare rader som mangler soner,
+    slik at verdier regnet ut ved lagring aldri byttes ut."""
+    conn = _get_connection()
+    try:
+        conn.execute(
+            "UPDATE session_history SET zone_low_s = ?, zone_mod_s = ?, zone_high_s = ? "
+            "WHERE id = ? AND (zone_low_s IS NULL OR zone_mod_s IS NULL OR zone_high_s IS NULL)",
+            (int(low_s), int(mod_s), int(high_s), session_id),
+        )
+        conn.commit()
     finally:
         conn.close()

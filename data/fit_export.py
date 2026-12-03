@@ -4,6 +4,7 @@ og de fleste andre treningsplattformer kan importere direkte.
 
 Bruker fit-tool-biblioteket (pip install fit-tool).
 """
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from fit_tool.fit_file_builder import FitFileBuilder
@@ -228,3 +229,49 @@ def export_session_to_fit(
     fit_file = builder.build()
     fit_file.to_file(output_path)
     return output_path
+
+
+# ---------------------------------------------------------------------------
+# Lesing (brukes til å etterfylle sonetider for eldre økter)
+# ---------------------------------------------------------------------------
+
+FIT_PAUSE_GAP_S = 5.0  # hull mellom record-meldinger større enn dette = pause
+
+
+@dataclass
+class FitPowerPoint:
+    elapsed_s: float
+    power_w: int | None
+
+
+def read_power_points_from_fit(path: str) -> list[FitPowerPoint]:
+    """Leser effekt fra record-meldingene i en .fit-fil og lager punkter
+    med økttid (elapsed_s), slik at data.metrics.zone_times kan brukes.
+
+    Pauser: appen tar ikke opp punkter under pause, og andre enheter har
+    ofte auto-pause - et hull på mer enn FIT_PAUSE_GAP_S sekunder mellom to
+    punkter regnes derfor som pause (klokka går 1 s videre, ikke hele
+    hullet). Kaster unntak hvis filen ikke kan leses; kalleren håndterer det.
+    Leser bare - filen endres aldri."""
+    from fit_tool.fit_file import FitFile
+
+    fit = FitFile.from_file(path)
+    samples = []
+    for rec in fit.records:
+        msg = rec.message
+        if isinstance(msg, RecordMessage) and msg.timestamp is not None:
+            samples.append((msg.timestamp, msg.power))
+    samples.sort(key=lambda s: s[0])
+    points: list[FitPowerPoint] = []
+    elapsed = 0.0
+    prev_ts = None
+    for ts, power in samples:
+        if prev_ts is not None:
+            dt = (ts - prev_ts) / 1000.0  # fit-tool gir tidsstempler i ms
+            if dt > FIT_PAUSE_GAP_S:
+                elapsed += 1.0
+            elif dt > 0:
+                elapsed += dt
+        prev_ts = ts
+        points.append(FitPowerPoint(elapsed_s=elapsed, power_w=int(power) if power is not None else None))
+    return points

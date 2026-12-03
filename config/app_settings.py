@@ -29,6 +29,9 @@ class AppSettings:
     workout_map_route: str = ""         # løype (.gpx) for kartvisning; filnavn i loyper/ eller full sti
     group_name: str = ""                # visningsnavn i «Sykle sammen» (det eneste som deles)
     group_hold: bool = True             # «Hold følge» med lederen i gruppa
+    obsidian_dir: str = ""              # mappe (f.eks. Obsidian-hvelv) som får undermappa ErgTrener/
+    obsidian_auto: bool = True          # oppdater eksporten automatisk etter hver økt
+    obsidian_include_health: bool = False  # ta med restitusjonsdata (helseopplysninger)
 
 
 _cache: AppSettings | None = None

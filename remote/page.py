@@ -57,6 +57,9 @@ select,input[type=password],input[type=tel]{width:100%;background:#10151a;border
 .plan{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .plan:first-of-type{border-top:0}
 .plan button{width:auto;padding:9px 14px}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.grid5 button{padding:14px 0}
+.grid5 button.sel{background:var(--ok);border-color:var(--ok);color:#06210f}
 </style>
 </head>
 <body>
@@ -124,6 +127,12 @@ select,input[type=password],input[type=tel]{width:100%;background:#10151a;border
       <div class="sw" style="margin-top:10px" id="ergRow">
         <span>ERG-styring</span><label><input type="checkbox" id="erg" style="width:22px;height:22px"></label>
       </div>
+    </div>
+
+    <div class="card hide" id="rpeCard">
+      <div class="name">Hvordan var økta?</div>
+      <div class="sub" id="rpeSub">Anstrengelse 1–10: 1–2 svært lett · 3–4 lett · 5–6 moderat · 7–8 hardt · 9–10 maks</div>
+      <div class="grid5" id="rpe"></div>
     </div>
 
     <div class="card" id="pickCard">
@@ -253,6 +262,12 @@ function render(s){
     $("groupSub").textContent = `Gruppe ${g.code} · ${g.members} med` + (g.leader ? " · du er leder" : "") +
       (g.connected ? "" : " · kobler til …");
   }
+  const fb = (!running && s.feedback) ? s.feedback : null;
+  show("rpeCard", !!fb);
+  if (fb){
+    $("rpeSub").textContent = (fb.name ? fb.name + " · " : "") + "1–2 svært lett · 3–4 lett · 5–6 moderat · 7–8 hardt · 9–10 maks";
+    document.querySelectorAll("#rpe button").forEach(b => b.classList.toggle("sel", Number(b.dataset.v) === fb.rpe));
+  }
   $("notice").textContent = s.notice || "";
 }
 
@@ -274,6 +289,10 @@ $("btnLoad").onclick = () => { const v=$("wsel").value; if (v) cmd("load",{worko
 $("erg").onchange = e => cmd("erg",{enabled:e.target.checked});
 $("follow").onchange = e => cmd("follow",{enabled:e.target.checked});
 document.querySelectorAll("#adjust button").forEach(b => b.onclick = () => cmd("adjust",{delta:Number(b.dataset.d)}));
+for (let v = 1; v <= 10; v++){
+  const b = document.createElement("button"); b.textContent = v; b.dataset.v = v;
+  b.onclick = () => cmd("rpe",{value:v}); $("rpe").appendChild(b);
+}
 
 $("loginBtn").onclick = async () => {
   const r = await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pin:$("pin").value})});

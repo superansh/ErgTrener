@@ -2,6 +2,12 @@
 
 **Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
 
+### Nytt i 2026.12.02
+- Eksport til Obsidian/Claude (Verktøy-menyen): en mappe med månedsoversikt, økter og nøkkeltall som Claude eller en annen KI-assistent kan lese.
+- «Hvordan var økta?»: opplevd anstrengelse 1–10 og notat etter økta, også fra mobilen i 30 minutter. Kan endres senere i Fremgang.
+- Sammenligning med forrige gang du kjørte samme økt, og sonetider (lav/moderat/høy) per økt.
+- Strukturerte økter i Kart/3D-visning lagres nå med posisjon og høyde fra kartløypa, så de vises som virtuell tur med kart i Garmin og Strava (som fra Zwift).
+
 ### Nytt i 2026.11.29c
 - Nytt valg i Innstillinger: «Registrer økter som Garmin-enhet». Da kan Garmin Connect regne ut treningsbelastning, restitusjon og treningsstatus for øktene. .fit-filene har nå også enhetsinfo, timer-hendelser og kalorier.
 - Rettet: QR-koden i Mobilstyring ble delvis dekket av adressen.

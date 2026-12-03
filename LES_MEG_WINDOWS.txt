@@ -60,6 +60,11 @@ den gamle mappen før du starter.
 
 NYTT I DENNE VERSJONEN (siden 6. november)
 ------------------------------------------
+* NYTT: Eksport til Obsidian/Claude (Verktøy). Månedsoversikt, økter og
+  nøkkeltall som en KI-assistent kan lese.
+* NYTT: «Hvordan var økta?» - anstrengelse 1-10 og notat etter økta, og
+  sammenligning med forrige gang du kjørte samme økt.
+* NYTT: Strukturerte økter i Kart/3D får ruta med til Garmin (virtuell tur).
 * NYTT: Valget «Registrer økter som Garmin-enhet» i Innstillinger. Da regner
   Garmin Connect ut treningseffekt, treningsbelastning og restitusjonstid for
   øktene. Krever puls i økta og Physio TrueUp på klokka.
