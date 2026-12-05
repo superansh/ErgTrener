@@ -76,9 +76,16 @@ PRESETS: tuple[PresetRide, ...] = (
          Waypoint(63.30024, 10.48472, "Klæbu"), _TORVET),
     ),
     PresetRide(
-        "Byneset-runden", "Via Ila, Spongdal og Byneset, ca. 49 km og 560 hm",
-        (_TORVET, Waypoint(63.43037, 10.37194, "Ila"), Waypoint(63.35573, 10.16595, "Spongdal"),
-         Waypoint(63.35583, 10.11580, "Byneset kirke"), _TORVET),
+        "Byneset-runden",
+        "Trondheim Triatlon-løypa: Ila – Flakk – ytre Byneset – Spongdal og tilbake, ca. 48 km og 480 hm",
+        # Punkter tatt fra sykkeldelen av Trondheim Triatlon, slik at BRouter
+        # følger Bynesveien og ikke tar snarveien opp Steinberget (14-17 %).
+        (Waypoint(63.43718, 10.34953, "Ila"), Waypoint(63.45327, 10.22837, "Flakk"),
+         Waypoint(63.42416, 10.14317, "Byneset"), Waypoint(63.40647, 10.07815, "Ytre Byneset"),
+         Waypoint(63.37998, 10.07431, "Ytre Byneset sør"), Waypoint(63.35408, 10.14044, "Hammervoll"),
+         Waypoint(63.35535, 10.16438, "Spongdal"), Waypoint(63.37883, 10.16829, "Byneset nord"),
+         Waypoint(63.40592, 10.16177, "Byneset kirke"), Waypoint(63.42192, 10.14760, "Byneset"),
+         Waypoint(63.44517, 10.19592, "Flakk"), Waypoint(63.43718, 10.34953, "Ila")),
     ),
 )
 

@@ -25,6 +25,8 @@ AIR_DENSITY = 1.225  # kg/m³ ved havnivå, 15°C
 DEFAULT_CDA = 0.32   # typisk racer/hoods-posisjon
 DEFAULT_CRR = 0.004  # typisk racerdekk på asfalt
 DRIVETRAIN_EFFICIENCY = 0.975
+ROTATING_MASS_KG = 1.5     # hjulenes rotasjonstreghet, lagt til som ekstra masse
+MIN_DRIVE_SPEED_MS = 0.5   # unngår uendelig drivkraft fra stillestående, men lar rytteren komme opp 18 % bakker
 
 _MAX_SPEED_MS = 30.0  # 108 km/t - godt over det noen realistisk når på en trainer
 
@@ -57,3 +59,27 @@ def estimate_speed_ms(
         else:
             hi = mid
     return (lo + hi) / 2
+
+
+def acceleration_ms2(
+    speed_ms: float,
+    power_w: float,
+    total_weight_kg: float,
+    grade_percent: float = 0.0,
+    cda: float = DEFAULT_CDA,
+    crr: float = DEFAULT_CRR,
+) -> float:
+    """Akselerasjon (m/s²) ved gitt fart, effekt, totalvekt og helning.
+
+    a = (F_drive - F_grav - F_roll - F_aero) / (m + rotasjonsmasse)
+    F_drive = P * virkningsgrad / v, med v nedre begrenset til
+    MIN_DRIVE_SPEED_MS slik at kraften ikke blir uendelig fra stillestående.
+    """
+    theta = math.atan(grade_percent / 100.0)
+    drive_force = (max(0.0, power_w) * DRIVETRAIN_EFFICIENCY
+                   / max(speed_ms, MIN_DRIVE_SPEED_MS))
+    gravity_force = total_weight_kg * GRAVITY * math.sin(theta)
+    rolling_force = crr * total_weight_kg * GRAVITY * math.cos(theta)
+    aero_force = 0.5 * AIR_DENSITY * cda * speed_ms ** 2
+    net = drive_force - gravity_force - rolling_force - aero_force
+    return net / (total_weight_kg + ROTATING_MASS_KG)

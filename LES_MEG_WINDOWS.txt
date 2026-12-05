@@ -60,6 +60,9 @@ den gamle mappen før du starter.
 
 NYTT I DENNE VERSJONEN (siden 6. november)
 ------------------------------------------
+* NYTT: Farten i Kart/3D har treghet som utendørs: den bygges opp og faller
+  gradvis i stedet for å hoppe. ERG-watten påvirkes ikke.
+* NYTT: Byneset-runden følger sykkelløypa fra Trondheim Triatlon.
 * NYTT: Eksport til Obsidian/Claude (Verktøy). Månedsoversikt, økter og
   nøkkeltall som en KI-assistent kan lese.
 * NYTT: «Hvordan var økta?» - anstrengelse 1-10 og notat etter økta, og

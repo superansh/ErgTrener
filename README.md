@@ -2,6 +2,10 @@
 
 **Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
 
+### Nytt i 2026.12.05
+- Farten i Kart/3D-visning har nå treghet (totalvekt og hjul), som utendørs og i Zwift: den bygges opp gradvis, faller gradvis i motbakke og bærer deg et stykke inn i neste bakke. ERG-watten påvirkes ikke.
+- Byneset-runden følger nå sykkelløypa fra Trondheim Triatlon (Ila – Flakk – ytre Byneset – Spongdal og tilbake, ca. 48 km) i stedet for snarveien opp Steinberget.
+
 ### Nytt i 2026.12.02
 - Eksport til Obsidian/Claude (Verktøy-menyen): en mappe med månedsoversikt, økter og nøkkeltall som Claude eller en annen KI-assistent kan lese.
 - «Hvordan var økta?»: opplevd anstrengelse 1–10 og notat etter økta, også fra mobilen i 30 minutter. Kan endres senere i Fremgang.
