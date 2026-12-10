@@ -8,6 +8,7 @@ mønster som TrainerBLEClient.
 """
 import asyncio
 import logging
+import sys
 from typing import Callable, Optional
 
 from bleak import BleakClient, BleakScanner
@@ -19,6 +20,9 @@ logger = logging.getLogger(__name__)
 
 RECONNECT_MAX_ATTEMPTS = 10
 RECONNECT_DELAY_S = 3.0
+IS_WINDOWS = sys.platform.startswith("win")
+# Paring kan ta litt tid på Windows (Just Works), så gi tilkoblingen mer tid
+PAIR_CONNECT_TIMEOUT_S = 30.0
 
 
 class HeartRateBLEClient:
@@ -35,6 +39,15 @@ class HeartRateBLEClient:
         # rett etter paring; da skal ikke den automatiske reconnecten starte
         # parallelt med oppsettet (to flyter som kappes om samme klient).
         self._setting_up = False
+        # Settes når beltet har krevd paring. På Windows kobler vi da alltid
+        # til med pair=True (paring FØR GATT-økta åpnes), også ved reconnect.
+        self._pair_on_connect = False
+
+    def _new_client(self, target, pair: bool = False) -> BleakClient:
+        if pair:
+            return BleakClient(target, disconnected_callback=self._handle_disconnected,
+                               pair=True, timeout=PAIR_CONNECT_TIMEOUT_S)
+        return BleakClient(target, disconnected_callback=self._handle_disconnected)
 
     def set_status_callback(self, callback: Callable[[str], None]) -> None:
         self._on_status_change = callback
@@ -115,8 +128,8 @@ class HeartRateBLEClient:
                     return
                 self._notify_status(f"Pulsbelte koblet fra - prøver på nytt ({attempt}/{RECONNECT_MAX_ATTEMPTS})...")
                 try:
-                    self._client = BleakClient(
-                        self.connected_address, disconnected_callback=self._handle_disconnected
+                    self._client = self._new_client(
+                        self.connected_address, pair=IS_WINDOWS and self._pair_on_connect
                     )
                     await self._client.connect()
                     self._setting_up = True
@@ -152,6 +165,25 @@ class HeartRateBLEClient:
             logger.warning(f"Paring med pulsbelte ({label}) feilet: {type(e).__name__}: {e}")
             return False
 
+    async def _reconnect_with_pairing(self, why: str) -> None:
+        """Windows: koble fra og koble til på nytt med pair=True, slik at
+        paringen skjer før GATT-økta åpnes og forbindelsen er kryptert fra
+        start. Å pare midt i en åpen økt (client.pair()) får Windows ofte
+        til å kutte forbindelsen, og abonnementet feiler da med
+        Insufficient Authentication."""
+        self._pair_on_connect = True
+        try:
+            await self._client.disconnect()
+        except Exception:
+            pass
+        await asyncio.sleep(1.0)
+        target = await BleakScanner.find_device_by_address(self.connected_address, timeout=10.0)
+        if target is None:
+            raise RuntimeError("fant ikke beltet i scanning (er det på og våkent?)")
+        self._client = self._new_client(target, pair=True)
+        await self._client.connect()
+        logger.info(f"Koblet til pulsbelte med paring før tilkobling {why}")
+
     async def _ensure_connected(self, why: str) -> None:
         """Windows dropper ofte forbindelsen rett etter paring (beltet
         kobles til på nytt med kryptering). Er vi frakoblet, finn beltet
@@ -170,7 +202,7 @@ class HeartRateBLEClient:
                 target = await BleakScanner.find_device_by_address(self.connected_address, timeout=8.0)
                 if target is None:
                     raise RuntimeError("fant ikke beltet i scanning (er det på og våkent?)")
-                self._client = BleakClient(target, disconnected_callback=self._handle_disconnected)
+                self._client = self._new_client(target, pair=IS_WINDOWS and self._pair_on_connect)
                 await self._client.connect()
                 logger.info(f"Koblet til pulsbelte på nytt {why} (forsøk {attempt})")
                 return
@@ -200,7 +232,20 @@ class HeartRateBLEClient:
                 raise
             logger.warning(f"Pulsbelte krever paring ({e}) - forsøker å pare")
 
-        # Trinn 2: vanlig paring
+        # Trinn 2 (Windows): paring før tilkobling - anbefalt måte i bleak
+        if IS_WINDOWS:
+            try:
+                await self._reconnect_with_pairing("(Windows)")
+                await asyncio.sleep(1.0)
+                await subscribe()
+                logger.info("Pulsmåling startet etter paring før tilkobling")
+                return
+            except Exception as e:
+                logger.warning(f"Paring før tilkobling feilet: {type(e).__name__}: {e}")
+                self._pair_on_connect = False  # videre trinn kobler til uten paring
+                await self._ensure_connected("etter paring før tilkobling")
+
+        # Trinn 2b: vanlig paring i åpen økt
         await self._try_pair("forsøk 1")
         await self._ensure_connected("etter paring")
         await asyncio.sleep(1.0)
@@ -219,9 +264,12 @@ class HeartRateBLEClient:
             logger.info("Fjernet gammel paring med pulsbelte")
         except Exception as e:
             logger.warning(f"Kunne ikke fjerne gammel paring: {type(e).__name__}: {e}")
-        await self._ensure_connected("etter unpair")
-        await self._try_pair("forsøk 2 etter unpair")
-        await self._ensure_connected("etter ny paring")
+        if IS_WINDOWS:
+            await self._reconnect_with_pairing("etter unpair")
+        else:
+            await self._ensure_connected("etter unpair")
+            await self._try_pair("forsøk 2 etter unpair")
+            await self._ensure_connected("etter ny paring")
         await asyncio.sleep(1.0)
         try:
             await subscribe()
