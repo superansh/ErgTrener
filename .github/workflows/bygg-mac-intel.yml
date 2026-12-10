@@ -1,0 +1,68 @@
+# Bygger ErgTrener.app for Mac med Intel-prosessor (x86_64) hver gang en ny
+# versjon publiseres, og legger ErgTrener-<tagg>-mac-intel.zip ved releasen.
+# Mac-zip-en som lastes opp for hånd er bygget på Apple Silicon (arm64) og
+# starter ikke på Intel-Mac-er.
+#
+# Kan også startes for hånd (Actions → Bygg Mac Intel → Run workflow) med en
+# eksisterende tagg, f.eks. v2026.12.05 - da bygges den versjonen og zip-en
+# legges ved den releasen.
+name: Bygg Mac Intel
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release-tagg å bygge og legge zip ved (f.eks. v2026.12.05). Tom = bare testbygg."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  mac-intel:
+    runs-on: macos-15-intel
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Installer pakker
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Bygg
+        run: python -m PyInstaller --noconfirm trainer_app_mac.spec
+
+      - name: Sjekk arkitektur
+        run: |
+          file dist/ErgTrener.app/Contents/MacOS/ErgTrener
+          file dist/ErgTrener.app/Contents/MacOS/ErgTrener | grep -q x86_64
+
+      - name: Pakk
+        run: |
+          NAME="ErgTrener-${TAG:-test}-mac-intel.zip"
+          ditto -c -k --keepParent dist/ErgTrener.app "$NAME"
+          ls -la "$NAME"
+
+      - name: Legg ved releasen
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" ErgTrener-*-mac-intel.zip --clobber
+
+      - name: Ta vare på testbygg
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErgTrener-mac-intel
+          path: ErgTrener-*-mac-intel.zip
