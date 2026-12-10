@@ -46,6 +46,8 @@ from ui.plan_dialog import PlanDialog
 from ui.route_map_widget import RouteMapWidget
 from ui.sidebar import Sidebar
 from ui.live_tiles import LiveTilesBar, NO_VALUE
+from ui.step_timer_card import StepTimerCard
+from workout.step_info import describe_step, is_work
 from ui.today_page import TodayPage
 from ui.group_page import GroupPage, GroupPanel
 from ui.group_session import GroupSession
@@ -129,6 +131,11 @@ class MainWindow(QWidget):
         self._obsidian_timer.setSingleShot(True)
         self._obsidian_timer.setInterval(1500)
         self._obsidian_timer.timeout.connect(self._run_obsidian_export)
+        # Treningsplan.html i datamappa (for telefonen) - samles opp i 2 s
+        self._plan_html_timer = QTimer(self)
+        self._plan_html_timer.setSingleShot(True)
+        self._plan_html_timer.setInterval(2000)
+        self._plan_html_timer.timeout.connect(self._run_plan_html_export)
 
         self._build_ui()
 
@@ -230,6 +237,7 @@ class MainWindow(QWidget):
         self.today_page = TodayPage(
             on_load_workout=self._load_workout_by_id,
             on_open_plan=self._on_show_plan_clicked,
+            on_refreshed=self._schedule_plan_html_export,
         )
         self.page_stack.addWidget(self.today_page)
 
@@ -370,18 +378,9 @@ class MainWindow(QWidget):
         adjust_row.addStretch(1)
         workout_session_layout.addLayout(adjust_row)
 
-        # Steg-timer
-        step_row = QHBoxLayout()
-        self.step_label = QLabel("Steg: -- / --")
-        self.step_timer_label = QLabel("Tid i steg: 0:00 / 0:00")
-        self.total_remaining_label = QLabel("Gjenstår totalt: --:--")
-        self.workout_distance_label = QLabel("Distanse: --- km")
-        for lbl in (self.step_label, self.step_timer_label, self.total_remaining_label,
-                    self.workout_distance_label):
-            lbl.setObjectName("infoText")
-            step_row.addWidget(lbl)
-        step_row.addStretch(1)
-        workout_session_layout.addLayout(step_row)
+        # Tidskort: drag/pause, steg igjen og gjenstår totalt (som på mobilsiden)
+        self.step_timer_card = StepTimerCard()
+        workout_session_layout.addWidget(self.step_timer_card)
 
         # Neste steg, kadensmål og tekstmeldinger fra økta
         cue_row = QHBoxLayout()
@@ -1238,6 +1237,7 @@ class MainWindow(QWidget):
     def _on_ftp_changed(self, value: int):
         app_settings.save_ftp(value)
         self._update_settings_summary()
+        self._schedule_plan_html_export()  # wattene i planfila følger FTP
 
     def _on_weight_changed(self, value: int):
         app_settings.save_total_weight(float(value))
@@ -1326,6 +1326,7 @@ class MainWindow(QWidget):
                 f"{self.workout.name} ({self.workout.total_duration_s // 60} min) [bibliotek]"
             )
             self.profile_widget.set_workout(self.workout, self.ftp_input.value())
+            self.step_timer_card.reset()
             self._maybe_enable_start()
             self._show_workout_session()
         except Exception as e:
@@ -1439,6 +1440,7 @@ class MainWindow(QWidget):
                 f"{self.workout.name} ({self.workout.total_duration_s // 60} min)"
             )
             self.profile_widget.set_workout(self.workout, self.ftp_input.value())
+            self.step_timer_card.reset()
             self._maybe_enable_start()
             self._show_workout_session()
         except Exception as e:
@@ -1902,14 +1904,16 @@ class MainWindow(QWidget):
             if app_settings.load_settings().sound_enabled:
                 QApplication.beep()
 
-        self.step_label.setText(f"Steg: {tick.segment_index + 1} / {tick.segment_count}")
-        self.step_timer_label.setText(
-            f"Tid i steg: {_format_mmss(tick.segment_elapsed_s)} / {_format_mmss(tick.segment_duration_s)}"
-            f"  (–{_format_mmss(tick.segment_remaining_s)})"
+        segs = self.workout.segments if self.workout else []
+        in_range = 0 <= tick.segment_index < len(segs)
+        self.step_timer_card.update_tick(
+            role=describe_step(self.workout, tick.segment_index) if in_range else "",
+            step_index=tick.segment_index, step_count=tick.segment_count,
+            step_elapsed=tick.segment_elapsed_s, step_duration=tick.segment_duration_s,
+            elapsed=tick.elapsed_s, total=tick.total_duration_s, distance_m=tick.distance_m,
+            paused=tick.paused, free_ride=tick.free_ride,
+            work=in_range and is_work(segs[tick.segment_index]),
         )
-        total_remaining = tick.total_duration_s - tick.elapsed_s
-        self.total_remaining_label.setText(f"Gjenstår totalt: {_format_mmss(total_remaining)}")
-        self.workout_distance_label.setText(f"Distanse: {tick.distance_m / 1000:.2f} km")
         workout_speed = self._workout_speed_kmh()
         if self.erg_checkbox.isChecked() or self.latest_speed_kmh is None:
             speed_source = "beregnet fra watt/vekt"
@@ -2290,6 +2294,20 @@ class MainWindow(QWidget):
         if record is None:
             return None
         return {"session_id": record.id, "name": record.session_name, "rpe": record.rpe}
+
+    def _schedule_plan_html_export(self):
+        self._plan_html_timer.start()
+
+    def _run_plan_html_export(self):
+        """Skriver Treningsplan.html i datamappa i en bakgrunnstråd, slik at
+        planen kan leses på telefonen (Filer-appen/iCloud Drive). Feil logges bare."""
+        def work():
+            try:
+                from data import plan_html_export
+                plan_html_export.export_from_app()
+            except Exception:
+                logger.exception("Kunne ikke skrive Treningsplan.html")
+        threading.Thread(target=work, name="plan-html", daemon=True).start()
 
     def _schedule_obsidian_export(self):
         """Auto-oppdatering av Obsidian-eksporten (samles opp i 1,5 s, så

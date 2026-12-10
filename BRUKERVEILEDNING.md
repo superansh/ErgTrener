@@ -102,6 +102,12 @@ Mens du sykler vises live-tall som fliser: **Effekt**, **Mål**, **Puls**, **Kad
 og **Fart**. På Effekt-flisen vises i tillegg snittet de siste 3 sekundene, for
 eksempel «(3 s: 212)». «---» betyr ingen data.
 
+Under flisene står **tidskortet** for strukturerte økter. Øverst ser du hva du holder
+på med: «Drag 2 av 3», «Pause før drag 3 av 3», «Oppvarming» eller «Nedtrapping».
+**Steg igjen** teller ned med store tall, og **Gjenstår totalt** viser resten av
+økta. Linjene viser hvor langt du har kommet i steget og i hele økta. Kortet er
+oransje under drag, grønt i pauser og gult når økta er satt på pause.
+
 ### Lagret-banner
 
 Når en økt er lagret, kommer et banner øverst: «✓ Økta er lagret: …» med knappen
@@ -348,6 +354,15 @@ limes rett inn i AI-samtalen.
 
 **Eksporter** lagrer planen som fil. **Slett plan** fjerner planen, men sykkeløktene
 blir liggende i biblioteket.
+
+**Planen på telefonen:** appen skriver fila **Treningsplan.html** i datamappa
+([kap. 12](#12-lagring-sikkerhetskopi-og-deling)) når den starter, når du krysser av
+**Fullført**, når du lukker treningsplanen og når du endrer FTP. Ligger datamappa i
+iCloud Drive, åpner du den på iPhone i **Filer → iCloud Drive → ErgTrener →
+Treningsplan.html**. Mac-en trenger ikke å være på. Fila viser denne og kommende
+planer uke for uke, med dagens økter markert, ✓ for fullførte økter og stegene i
+sykkeløktene med watt etter FTP-en din. Trykk på en økt for å se detaljene. Tips:
+legg fila til som favoritt i Filer.
 
 ---
 

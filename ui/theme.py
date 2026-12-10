@@ -204,6 +204,26 @@ QLabel#tileValue { color: #263238; font-size: 30px; font-weight: 700; }
 QLabel#tileUnit { color: #90A4AE; font-size: 13px; }
 QLabel#tileSub { color: #90A4AE; font-size: 11px; }
 
+/* --- Tidskort i økta (ui/step_timer_card.py) --- */
+QFrame#stepCard { background-color: #FFFFFF; border: 1px solid #E0E6EA; border-radius: 10px; }
+QFrame#stepCard[mode="work"] { border: 2px solid #FB8C00; }
+QFrame#stepCard[mode="paused"] { border: 2px solid #FBC02D; }
+QFrame#stepCard QLabel { background: transparent; }
+QLabel#stepRole { font-size: 17px; font-weight: 700; color: #37474F; }
+QLabel#stepRole[mode="work"] { color: #E65100; }
+QLabel#stepRole[mode="rest"] { color: #2E7D32; }
+QLabel#stepRole[mode="paused"] { color: #F57F17; }
+QLabel#stepMeta { font-size: 13px; color: #78909C; }
+QLabel#stepBig { font-size: 44px; font-weight: 700; color: #263238; }
+QLabel#stepBig[mode="work"] { color: #E65100; }
+QLabel#stepMedium { font-size: 30px; font-weight: 700; color: #37474F; }
+QProgressBar#stepBar, QProgressBar#totalBar { background: #ECEFF1; border: none; border-radius: 5px; }
+QProgressBar#stepBar::chunk { background: #4FC3F7; border-radius: 5px; }
+QProgressBar#stepBar[mode="work"]::chunk { background: #FB8C00; }
+QProgressBar#stepBar[mode="rest"]::chunk { background: #66BB6A; }
+QProgressBar#totalBar { border-radius: 3px; }
+QProgressBar#totalBar::chunk { background: #43A047; border-radius: 3px; }
+
 /* --- Segmentert visningsvalg (Vanlig | Kart | 3D) --- */
 QPushButton#segLeft, QPushButton#segMid, QPushButton#segRight {
     border-radius: 0;

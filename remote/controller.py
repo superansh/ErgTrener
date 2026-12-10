@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from data import library_db
+from workout.step_info import describe_step
 
 DAY_NAMES = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"]
 MAX_ADJUST_W = 10
@@ -79,6 +80,7 @@ class RemoteController:
                 "remaining_s": max(0, round(tick.total_duration_s - tick.elapsed_s)),
                 "step": tick.segment_index + 1,
                 "step_count": tick.segment_count,
+                "step_role": (describe_step(w.workout, tick.segment_index) if w.workout else ""),
                 "step_elapsed_s": round(tick.segment_elapsed_s),
                 "step_duration_s": round(tick.segment_duration_s),
                 "step_remaining_s": round(tick.segment_remaining_s),

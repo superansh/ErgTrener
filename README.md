@@ -2,6 +2,11 @@
 
 **Versjonen** vises i vindustittelen og i app.log. Se [BRUKERVEILEDNING.md](BRUKERVEILEDNING.md) for hvordan appen brukes.
 
+### Nytt i 2026.12.10
+- Nytt tidskort i økta, som på mobilsiden: «Drag 2 av 3» / «Pause før drag 3 av 3», stor nedtelling for «Steg igjen», «Gjenstår totalt» og fremdriftslinjer. Oransje under drag, grønt i pauser. Mobilsiden viser også drag/pause.
+- Treningsplanen på telefonen: appen skriver `Treningsplan.html` i datamappa (f.eks. iCloud Drive/ErgTrener) med dagens og kommende økter, steg og watt. Åpnes i Filer-appen uten at Mac/PC er på.
+- Egen versjon for Mac med Intel-prosessor: `ErgTrener-v…-mac-intel.zip`.
+
 ### Nytt i 2026.12.05
 - Farten i Kart/3D-visning har nå treghet (totalvekt og hjul), som utendørs og i Zwift: den bygges opp gradvis, faller gradvis i motbakke og bærer deg et stykke inn i neste bakke. ERG-watten påvirkes ikke.
 - Byneset-runden følger nå sykkelløypa fra Trondheim Triatlon (Ila – Flakk – ytre Byneset – Spongdal og tilbake, ca. 48 km) i stedet for snarveien opp Steinberget.
@@ -52,8 +57,10 @@
 2. `git commit` og `git push`.
 3. Lag en release med taggen `v<versjon>` (f.eks. `gh release create v2026.11.28 --notes "…"`).
    GitHub bygger da Windows-versjonen automatisk (`.github/workflows/bygg-windows.yml`)
-   og legger `ErgTrener-v…-windows.zip` ved releasen. Mac-appen bygges lokalt og
-   lastes opp som `ErgTrener-v…-mac.zip` (`ditto -c -k --keepParent dist/ErgTrener.app …`).
+   og legger `ErgTrener-v…-windows.zip` ved releasen. Intel-Mac-versjonen bygges også
+   automatisk (`.github/workflows/bygg-mac-intel.yml`) som `ErgTrener-v…-mac-intel.zip`.
+   Mac-appen for Apple Silicon bygges lokalt og lastes opp som `ErgTrener-v…-mac.zip`
+   (`ditto -c -k --keepParent dist/ErgTrener.app …`).
 4. Alle som har appen får beskjed neste gang de starter den.
 
 ### Nytt i 2026.11.27e

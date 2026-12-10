@@ -230,7 +230,7 @@ function render(s){
   const isW = running && s.mode==="workout";
   show("progress", isW);
   if (isW){
-    $("stepLbl").textContent = `Steg ${s.step}/${s.step_count}` + (s.free_ride ? " · fri kjøring":"");
+    $("stepLbl").textContent = (s.step_role ? `${s.step_role} · ` : "") + `Steg ${s.step}/${s.step_count}` + (s.free_ride ? " · fri kjøring":"");
     $("stepTime").textContent = `${fmt(s.step_elapsed_s)} / ${fmt(s.step_duration_s)}`;
     $("stepBar").style.width = (s.step_duration_s ? 100*s.step_elapsed_s/s.step_duration_s : 0)+"%";
     $("remain").textContent = fmt(s.remaining_s);

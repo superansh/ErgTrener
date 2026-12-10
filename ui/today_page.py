@@ -48,8 +48,10 @@ def _title(session) -> str:
 
 
 class TodayPage(QWidget):
-    def __init__(self, on_load_workout: Callable[[int], None], on_open_plan: Callable[[], None]):
+    def __init__(self, on_load_workout: Callable[[int], None], on_open_plan: Callable[[], None],
+                 on_refreshed: Optional[Callable[[], None]] = None):
         super().__init__()
+        self._on_refreshed = on_refreshed
         self._on_load_workout = on_load_workout
         self._on_open_plan = on_open_plan
         self._load_enabled = True
@@ -113,6 +115,11 @@ class TodayPage(QWidget):
             btn.setEnabled(enabled)
 
     def refresh(self, today: Optional[date] = None):
+        self._refresh(today)
+        if self._on_refreshed:
+            self._on_refreshed()  # f.eks. oppdatere Treningsplan.html for mobilen
+
+    def _refresh(self, today: Optional[date] = None):
         today = today or date.today()
         try:
             self.info = pt.today_info(today)
