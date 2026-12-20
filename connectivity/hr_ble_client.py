@@ -106,7 +106,8 @@ class HeartRateBLEClient:
             await self._client.connect()
             logger.info(f"Koblet til pulsbelte {self.connected_name} ({self.connected_address})")
             await self._setup_after_connect()
-        except BaseException:
+        except BaseException as e:
+            logger.error(f"Tilkobling til pulsbelte feilet: {type(e).__name__}: {e}")
             # Oppsettet feilet: ingen automatisk reconnect etterpå (den kolliderte
             # tidligere med feilhåndteringen i hovedvinduet), og slipp beltet.
             self._should_reconnect = False
@@ -264,22 +265,11 @@ class HeartRateBLEClient:
                 raise
             logger.warning(f"Pulsbelte krever paring ({e}) - forsøker å pare")
 
-        # Trinn 2 (Windows): paring før tilkobling - anbefalt måte i bleak
         if IS_WINDOWS:
-            try:
-                await self._reconnect_with_pairing("(Windows)")
-                await asyncio.sleep(1.0)
-                await subscribe()
-                logger.info("Pulsmåling startet etter paring før tilkobling")
-                return
-            except Exception as e:
-                logger.warning(f"Paring før tilkobling feilet: {type(e).__name__}: {e}")
-                self._pair_on_connect = False  # videre trinn kobler til uten paring
-                await self._ensure_connected("etter paring før tilkobling")
+            await self._setup_windows_paired()
+            return
 
-        # Trinn 2b: vanlig paring i åpen økt (på Windows med kryptering påkrevd)
-        if IS_WINDOWS:
-            self._pair_on_connect = True
+        # Trinn 2: vanlig paring i åpen økt (macOS/Linux)
         await self._try_pair("forsøk 1")
         await self._ensure_connected("etter paring")
         await asyncio.sleep(1.0)
@@ -298,12 +288,9 @@ class HeartRateBLEClient:
             logger.info("Fjernet gammel paring med pulsbelte")
         except Exception as e:
             logger.warning(f"Kunne ikke fjerne gammel paring: {type(e).__name__}: {e}")
-        if IS_WINDOWS:
-            await self._reconnect_with_pairing("etter unpair")
-        else:
-            await self._ensure_connected("etter unpair")
-            await self._try_pair("forsøk 2 etter unpair")
-            await self._ensure_connected("etter ny paring")
+        await self._ensure_connected("etter unpair")
+        await self._try_pair("forsøk 2 etter unpair")
+        await self._ensure_connected("etter ny paring")
         await asyncio.sleep(1.0)
         try:
             await subscribe()
@@ -317,6 +304,69 @@ class HeartRateBLEClient:
                     "Garmin Connect, og prøv igjen. Se app.log for detaljer."
                 ) from e
             raise
+
+    async def _subscribe_after_pairing_windows(self, why: str, attempts: int = 6) -> None:
+        """Windows kutter som regel forbindelsen rett etter paring og kobler
+        til igjen med kryptering. Prøv å slå på pulsmålingen flere ganger,
+        og koble til på nytt når forbindelsen er borte («Unreachable»)."""
+        last_error: Optional[Exception] = None
+        for attempt in range(1, attempts + 1):
+            try:
+                if self._client is None or not self._client.is_connected:
+                    logger.info(f"Pulsbelte ikke tilkoblet {why} (forsøk {attempt}) - kobler til igjen")
+                    target = await BleakScanner.find_device_by_address(self.connected_address, timeout=8.0)
+                    if target is None:
+                        raise RuntimeError("fant ikke beltet i scanning (er det på og våkent?)")
+                    self._client = self._new_client(target, pair=True)
+                    await self._client.connect()
+                self._require_encryption()
+                await self._client.start_notify(
+                    hrp.HEART_RATE_MEASUREMENT_UUID, self._handle_notification
+                )
+                logger.info(f"Pulsmåling startet {why} (forsøk {attempt})")
+                return
+            except Exception as e:
+                last_error = e
+                connected = self._client is not None and self._client.is_connected
+                logger.warning(f"Pulsmåling {why}, forsøk {attempt} feilet: "
+                               f"{type(e).__name__}: {e} (tilkoblet={connected})")
+                await asyncio.sleep(2.0)
+        raise last_error if last_error else RuntimeError("ukjent feil")
+
+    async def _setup_windows_paired(self) -> None:
+        """Windows: par før tilkobling, krev kryptering og prøv flere ganger.
+        Hjelper ikke det: fjern paringen og gjør det samme én gang til.
+        Bleaks egne WinRT-meldinger logges på debug-nivå mens dette pågår."""
+        winrt_log = logging.getLogger("bleak.backends.winrt")
+        old_level = winrt_log.level
+        winrt_log.setLevel(logging.DEBUG)
+        try:
+            try:
+                await self._reconnect_with_pairing("(Windows)")
+                await asyncio.sleep(2.0)
+                await self._subscribe_after_pairing_windows("etter paring")
+                return
+            except Exception as e:
+                logger.warning(f"Paring og pulsmåling feilet: {type(e).__name__}: {e} - fjerner paringen og prøver igjen")
+            try:
+                await self._client.unpair()
+                logger.info("Fjernet gammel paring med pulsbelte")
+            except Exception as e:
+                logger.warning(f"Kunne ikke fjerne gammel paring: {type(e).__name__}: {e}")
+            await asyncio.sleep(2.0)
+            try:
+                await self._reconnect_with_pairing("etter unpair")
+                await asyncio.sleep(2.0)
+                await self._subscribe_after_pairing_windows("etter ny paring")
+            except Exception as e:
+                raise RuntimeError(
+                    f"Fikk ikke pulsmåling fra beltet ({type(e).__name__}: {e}). "
+                    "Fjern beltet fra Windows-innstillinger -> Bluetooth og enheter, "
+                    "ta det på (fuktige elektroder), slå av Bluetooth på telefonen og "
+                    "prøv igjen. Send gjerne app.log."
+                ) from e
+        finally:
+            winrt_log.setLevel(old_level)
 
     def _handle_notification(self, _characteristic, payload: bytearray):
         data = hrp.parse_heart_rate_measurement(bytes(payload))
