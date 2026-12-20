@@ -106,6 +106,16 @@ class HeartRateBLEClient:
             await self._client.connect()
             logger.info(f"Koblet til pulsbelte {self.connected_name} ({self.connected_address})")
             await self._setup_after_connect()
+        except BaseException:
+            # Oppsettet feilet: ingen automatisk reconnect etterpå (den kolliderte
+            # tidligere med feilhåndteringen i hovedvinduet), og slipp beltet.
+            self._should_reconnect = False
+            try:
+                if self._client is not None:
+                    await self._client.disconnect()
+            except Exception:
+                pass
+            raise
         finally:
             self._setting_up = False
         self._notify_status("tilkoblet")
@@ -118,7 +128,9 @@ class HeartRateBLEClient:
             return
         logger.warning(f"Mistet BLE-forbindelse til pulsbelte {self.connected_name} - prøver på nytt...")
         self._notify_status("Pulsbelte koblet fra - prøver å koble til på nytt...")
-        asyncio.create_task(self._attempt_reconnect())
+        # Start reconnect fra en ren løkke-iterasjon, ikke inne i en annen task
+        loop = asyncio.get_event_loop()
+        loop.call_soon(lambda: loop.create_task(self._attempt_reconnect()))
 
     async def _attempt_reconnect(self) -> None:
         self._reconnecting = True
@@ -164,6 +176,24 @@ class HeartRateBLEClient:
             # (tidligere ble dette skjult på debug-nivå).
             logger.warning(f"Paring med pulsbelte ({label}) feilet: {type(e).__name__}: {e}")
             return False
+
+    def _require_encryption(self) -> None:
+        """Windows: be om kryptert forbindelse for pulsmålingen. Standard i
+        WinRT er «Plain», og da bruker ikke Windows paringen når appen slår på
+        varsler - beltet svarer Insufficient Authentication selv om det er
+        paret. Med EncryptionRequired krypterer Windows linken først."""
+        if not IS_WINDOWS or self._client is None:
+            return
+        try:
+            from winrt.windows.devices.bluetooth.genericattributeprofile import GattProtectionLevel
+            char = self._client.services.get_characteristic(hrp.HEART_RATE_MEASUREMENT_UUID)
+            if char is None:
+                logger.warning("Fant ikke pulsmåling-karakteristikken for kryptering")
+                return
+            char.obj.protection_level = GattProtectionLevel.ENCRYPTION_REQUIRED
+            logger.info("Pulsmåling satt til kryptert forbindelse (EncryptionRequired)")
+        except Exception as e:
+            logger.warning(f"Kunne ikke sette kryptering på pulsmåling: {type(e).__name__}: {e}")
 
     async def _reconnect_with_pairing(self, why: str) -> None:
         """Windows: koble fra og koble til på nytt med pair=True, slik at
@@ -219,6 +249,8 @@ class HeartRateBLEClient:
         1) forsøk å abonnere rett på, 2) pare og prøv igjen, 3) fjern
         gammel/ødelagt paring (unpair) og pare på nytt, og prøv igjen."""
         async def subscribe():
+            if self._pair_on_connect:
+                self._require_encryption()
             await self._client.start_notify(
                 hrp.HEART_RATE_MEASUREMENT_UUID, self._handle_notification
             )
@@ -245,7 +277,9 @@ class HeartRateBLEClient:
                 self._pair_on_connect = False  # videre trinn kobler til uten paring
                 await self._ensure_connected("etter paring før tilkobling")
 
-        # Trinn 2b: vanlig paring i åpen økt
+        # Trinn 2b: vanlig paring i åpen økt (på Windows med kryptering påkrevd)
+        if IS_WINDOWS:
+            self._pair_on_connect = True
         await self._try_pair("forsøk 1")
         await self._ensure_connected("etter paring")
         await asyncio.sleep(1.0)
